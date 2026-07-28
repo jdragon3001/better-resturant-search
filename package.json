@@ -1,0 +1,30 @@
+{
+  "name": "better-restaurant-search",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An honest, ad-free restaurant search that ranks real places by true distance, trustworthy ratings, and price — with fully searchable reviews.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "next": "^14.2.35",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "20.14.10",
+    "@types/react": "18.3.3",
+    "@types/react-dom": "18.3.0",
+    "autoprefixer": "10.4.19",
+    "playwright-core": "^1.48.2",
+    "postcss": "8.4.39",
+    "tailwindcss": "3.4.6",
+    "typescript": "5.5.3",
+    "vitest": "^4.1.10"
+  }
+}
