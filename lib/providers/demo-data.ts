@@ -8,7 +8,14 @@
 //  works. Everything is seeded, so builds are reproducible.
 // ─────────────────────────────────────────────────────────────
 
-import type { LatLng, PriceLevel, Restaurant, Review } from "../types";
+import type {
+  Aspect,
+  AspectRatings,
+  LatLng,
+  PriceLevel,
+  Restaurant,
+  Review,
+} from "../types";
 
 /** Demo search origin: Union Square, San Francisco. */
 export const DEMO_ORIGIN: LatLng = { lat: 37.7879, lng: -122.4074 };
@@ -175,6 +182,45 @@ interface Seed {
   reviewCount: number;
   /** short editorial note surfaced in the UI */
   note?: string;
+  /** Absolute overrides for specific aspect ratings (1–5). */
+  aspects?: Partial<Record<Aspect, number>>;
+}
+
+const VIBE_ATMOSPHERE: Record<string, number> = {
+  upscale: 0.45,
+  romantic: 0.4,
+  cozy: 0.3,
+  quiet: 0.15,
+  lively: 0.2,
+  groups: 0.05,
+  casual: -0.2,
+};
+
+/** Build per-aspect ratings around the overall rating, with variety. */
+function computeAspects(s: Seed, rnd: () => number): AspectRatings {
+  const jitter = () => (rnd() - 0.5) * 0.3; // ±0.15
+  const clampR = (n: number) =>
+    Math.round(Math.max(1, Math.min(5, n)) * 10) / 10;
+
+  const base = s.rating;
+  const food = clampR(s.aspects?.food ?? base + 0.1 + jitter());
+  const service = clampR(s.aspects?.service ?? base - 0.15 + jitter());
+  const atmosphere = clampR(
+    s.aspects?.atmosphere ??
+      base + (VIBE_ATMOSPHERE[s.vibe] ?? 0) - 0.1 + jitter(),
+  );
+  // Cheaper places feel like better value; each price tier shifts it.
+  const value = clampR(
+    s.aspects?.value ?? base + (2 - s.price) * 0.4 + jitter(),
+  );
+
+  const mentions = s.ratingCount; // demo aspects are as trusted as the place
+  return {
+    food: { rating: food, mentions },
+    service: { rating: service, mentions },
+    atmosphere: { rating: atmosphere, mentions },
+    value: { rating: value, mentions },
+  };
 }
 
 // Curated so the classic complaints are demonstrable:
@@ -186,13 +232,13 @@ interface Seed {
 //    "why did I never see this?" place the user described.
 const SEEDS: Seed[] = [
   { name: "Nonna's Table", cuisines: ["italian"], price: 3, rating: 5.0, ratingCount: 18, distance: 260, bearing: 20, vibe: "cozy", openNow: true, reviewCount: 5, note: "Brand-new — only 18 reviews so far" },
-  { name: "Golden Fork Diner", cuisines: ["american", "breakfast"], price: 2, rating: 3.9, ratingCount: 2400, distance: 180, bearing: 220, vibe: "casual", openNow: true, reviewCount: 5, note: "Popular chain — high traffic, middling food" },
+  { name: "Golden Fork Diner", cuisines: ["american", "breakfast"], price: 2, rating: 3.9, ratingCount: 2400, distance: 180, bearing: 220, vibe: "casual", openNow: true, reviewCount: 5, note: "Popular chain — high traffic, middling food", aspects: { food: 3.5, service: 4.0, atmosphere: 3.5 } },
   { name: "Hidden Lantern", cuisines: ["thai"], price: 2, rating: 4.8, ratingCount: 940, distance: 3050, bearing: 300, vibe: "cozy", openNow: true, reviewCount: 6, note: "Beloved local gem, rarely surfaces in map search" },
   { name: "Trattoria Vino", cuisines: ["italian"], price: 3, rating: 4.6, ratingCount: 5200, distance: 1400, bearing: 110, vibe: "romantic", openNow: true, reviewCount: 6 },
   { name: "El Farolito Rojo", cuisines: ["mexican"], price: 1, rating: 4.7, ratingCount: 3100, distance: 1650, bearing: 200, vibe: "casual", openNow: true, reviewCount: 6 },
   { name: "Taqueria La Cima", cuisines: ["mexican"], price: 1, rating: 4.9, ratingCount: 210, distance: 900, bearing: 160, vibe: "casual", openNow: false, reviewCount: 5, note: "Cash only, closes early" },
   { name: "Sakura Ramen-ya", cuisines: ["japanese", "ramen"], price: 2, rating: 4.5, ratingCount: 1800, distance: 520, bearing: 45, vibe: "lively", openNow: true, reviewCount: 6 },
-  { name: "Omakase Kaze", cuisines: ["japanese", "sushi"], price: 4, rating: 4.9, ratingCount: 620, distance: 1100, bearing: 75, vibe: "upscale", openNow: true, reviewCount: 5, note: "Tasting menu only, reservations essential" },
+  { name: "Omakase Kaze", cuisines: ["japanese", "sushi"], price: 4, rating: 4.9, ratingCount: 620, distance: 1100, bearing: 75, vibe: "upscale", openNow: true, reviewCount: 5, note: "Tasting menu only, reservations essential", aspects: { food: 4.95, service: 4.75, atmosphere: 4.85 } },
   { name: "Dragon Pearl", cuisines: ["chinese"], price: 2, rating: 4.4, ratingCount: 2700, distance: 780, bearing: 350, vibe: "groups", openNow: true, reviewCount: 6 },
   { name: "Spice Route", cuisines: ["indian"], price: 2, rating: 4.6, ratingCount: 1500, distance: 1350, bearing: 15, vibe: "groups", openNow: true, reviewCount: 6 },
   { name: "The Smoke Pit", cuisines: ["bbq", "american"], price: 2, rating: 4.7, ratingCount: 2100, distance: 2400, bearing: 250, vibe: "casual", openNow: true, reviewCount: 6 },
@@ -202,13 +248,13 @@ const SEEDS: Seed[] = [
   { name: "Olive & Cedar", cuisines: ["mediterranean"], price: 2, rating: 4.7, ratingCount: 880, distance: 1200, bearing: 60, vibe: "cozy", openNow: true, reviewCount: 5 },
   { name: "The Corner Slice", cuisines: ["italian", "pizza"], price: 1, rating: 4.3, ratingCount: 3400, distance: 400, bearing: 340, vibe: "casual", openNow: true, reviewCount: 6 },
   { name: "Bangkok Orchid", cuisines: ["thai"], price: 2, rating: 4.4, ratingCount: 1250, distance: 950, bearing: 280, vibe: "quiet", openNow: true, reviewCount: 5 },
-  { name: "Casa Verde Cantina", cuisines: ["mexican"], price: 2, rating: 4.2, ratingCount: 4100, distance: 600, bearing: 240, vibe: "lively", openNow: true, reviewCount: 6, note: "Great margaritas, gets packed" },
+  { name: "Casa Verde Cantina", cuisines: ["mexican"], price: 2, rating: 4.2, ratingCount: 4100, distance: 600, bearing: 240, vibe: "lively", openNow: true, reviewCount: 6, note: "Great food, but service lags when packed", aspects: { food: 4.5, service: 3.5, atmosphere: 4.4 } },
   { name: "Little Tokyo Izakaya", cuisines: ["japanese"], price: 3, rating: 4.6, ratingCount: 760, distance: 1500, bearing: 90, vibe: "lively", openNow: false, reviewCount: 5 },
   { name: "Golden Bowl Noodle House", cuisines: ["chinese"], price: 1, rating: 4.5, ratingCount: 1950, distance: 1900, bearing: 20, vibe: "casual", openNow: true, reviewCount: 6 },
   { name: "Tandoor Nights", cuisines: ["indian"], price: 3, rating: 4.8, ratingCount: 430, distance: 2600, bearing: 40, vibe: "romantic", openNow: true, reviewCount: 5, note: "Underrated — worth the trip" },
   { name: "Harbor & Hook", cuisines: ["seafood"], price: 3, rating: 4.4, ratingCount: 2900, distance: 2200, bearing: 310, vibe: "groups", openNow: true, reviewCount: 6 },
   { name: "The Daily Yolk", cuisines: ["breakfast", "american"], price: 2, rating: 4.6, ratingCount: 3300, distance: 350, bearing: 70, vibe: "casual", openNow: false, reviewCount: 6, note: "Weekend brunch lines are long" },
-  { name: "Fog City Burgers", cuisines: ["american", "burger"], price: 1, rating: 4.1, ratingCount: 5600, distance: 300, bearing: 150, vibe: "casual", openNow: true, reviewCount: 6 },
+  { name: "Fog City Burgers", cuisines: ["american", "burger"], price: 1, rating: 4.1, ratingCount: 5600, distance: 300, bearing: 150, vibe: "casual", openNow: true, reviewCount: 6, note: "Cheap and cheerful — great value", aspects: { food: 4.2, service: 3.8, atmosphere: 3.4 } },
   { name: "Saffron & Sage", cuisines: ["mediterranean"], price: 3, rating: 4.9, ratingCount: 340, distance: 2800, bearing: 130, vibe: "romantic", openNow: true, reviewCount: 5, note: "Hidden gem, tiny room" },
   { name: "Pinegrove Pizza Co.", cuisines: ["italian", "pizza"], price: 2, rating: 4.7, ratingCount: 1100, distance: 1600, bearing: 330, vibe: "casual", openNow: true, reviewCount: 6 },
   { name: "Seoul Fire BBQ", cuisines: ["korean", "bbq"], price: 3, rating: 4.6, ratingCount: 1450, distance: 1250, bearing: 210, vibe: "groups", openNow: true, reviewCount: 6 },
@@ -234,6 +280,7 @@ function buildRestaurants(): Restaurant[] {
       ratingCount: s.ratingCount,
       priceLevel: s.price,
       cuisines: s.cuisines.map((c) => c.toLowerCase()),
+      aspects: computeAspects(s, rnd),
       openNow: s.openNow,
       phone: fakePhone(rnd),
       website: `https://example.com/${slug}`,

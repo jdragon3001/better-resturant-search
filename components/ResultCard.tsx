@@ -2,6 +2,7 @@
 
 import type { RankedRestaurant } from "@/lib/types";
 import { Stars } from "./Stars";
+import { AspectChips } from "./Aspects";
 import {
   formatCount,
   formatDistance,
@@ -90,6 +91,12 @@ export function ResultCard({
               </span>
             )}
           </div>
+
+          {r.aspects && (
+            <div className="mt-2">
+              <AspectChips aspects={r.aspects} highlight={score.qualityBasis} />
+            </div>
+          )}
 
           {r.description && (
             <p className="mt-2 text-xs text-white/45 italic">{r.description}</p>

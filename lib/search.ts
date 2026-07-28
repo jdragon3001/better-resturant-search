@@ -40,6 +40,12 @@ export async function runSearch(
     });
   notices.push(...providerNotices);
 
+  if (filters.aspects.length > 0 && provider.source === "google") {
+    notices.push(
+      "Category ranking (e.g. food-only) is inferred from review text and applies most fully in the demo dataset; Google exposes no per-category ratings.",
+    );
+  }
+
   const query = (filters.query ?? "").trim();
   const expanded = query ? expandQuery(tokenize(query)) : null;
 

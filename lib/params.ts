@@ -3,11 +3,13 @@
 //  SearchFilters object. Never trusts client input.
 // ─────────────────────────────────────────────────────────────
 
-import type {
-  PriceLevel,
-  RankWeights,
-  SearchFilters,
-  SortMode,
+import {
+  ASPECTS,
+  type Aspect,
+  type PriceLevel,
+  type RankWeights,
+  type SearchFilters,
+  type SortMode,
 } from "./types";
 
 export const MILES_TO_METERS = 1609.344;
@@ -47,6 +49,7 @@ export function parseFilters(input: unknown): SearchFilters {
 
   const priceLevels = parsePriceLevels(o.priceLevels);
   const minRatingCount = clamp(num(o.minRatingCount) ?? 0, 0, 100_000);
+  const aspects = parseAspects(o.aspects);
 
   const sort = SORTS.includes(o.sort as SortMode)
     ? (o.sort as SortMode)
@@ -61,9 +64,21 @@ export function parseFilters(input: unknown): SearchFilters {
     priceLevels,
     openNow: o.openNow === true,
     minRatingCount,
+    aspects,
     sort,
     weights: parseWeights(o.weights),
   };
+}
+
+function parseAspects(input: unknown): Aspect[] {
+  if (!Array.isArray(input)) return [];
+  const out = new Set<Aspect>();
+  for (const v of input) {
+    if (typeof v === "string" && (ASPECTS as string[]).includes(v)) {
+      out.add(v as Aspect);
+    }
+  }
+  return [...out];
 }
 
 function parsePriceLevels(input: unknown): PriceLevel[] {

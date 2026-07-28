@@ -15,6 +15,7 @@ function filters(over: Partial<SearchFilters> = {}): SearchFilters {
     priceLevels: [],
     openNow: false,
     minRatingCount: 0,
+    aspects: [],
     sort: "best",
     weights: WEIGHT_PRESETS.balanced,
     ...over,
@@ -65,6 +66,29 @@ describe("runSearch (demo)", () => {
     // At least one result matched via review snippet.
     const withSnippet = res.results.filter((r) => r.match!.reviewSnippets.length > 0);
     expect(withSnippet.length).toBeGreaterThan(0);
+  });
+
+  it("food-only ranking rates a great-food/weak-service place above its overall", async () => {
+    // Casa Verde Cantina is seeded food 4.5 / service 3.5.
+    const overall = await runSearch(filters({ sort: "top_rated" }), provider);
+    const food = await runSearch(filters({ sort: "top_rated", aspects: ["food"] }), provider);
+    const pos = (res: typeof overall, name: string) =>
+      res.results.findIndex((r) => r.restaurant.name === name);
+    // Its quality basis should reflect the food selection.
+    const casa = food.results.find((r) => r.restaurant.name === "Casa Verde Cantina");
+    expect(casa?.score.qualityBasis).toEqual(["food"]);
+    // And it should rank at least as high by food as by overall.
+    expect(pos(food, "Casa Verde Cantina")).toBeLessThanOrEqual(
+      pos(overall, "Casa Verde Cantina"),
+    );
+  });
+
+  it("every demo place exposes all four aspect ratings", async () => {
+    const res = await runSearch(filters(), provider);
+    for (const r of res.results) {
+      const a = r.restaurant.aspects;
+      expect(a?.food && a?.service && a?.atmosphere && a?.value).toBeTruthy();
+    }
   });
 
   it("closest sort orders by true distance", async () => {

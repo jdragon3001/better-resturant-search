@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import type {
+  Aspect,
   LatLng,
   RankWeights,
   RankedRestaurant,
@@ -62,6 +63,47 @@ export function adjustedRating(
   );
 }
 
+/**
+ * Confidence for aspect ratings. Lower than the overall constant because
+ * aspect "mention counts" are naturally smaller (derived from a handful of
+ * reviews), but still enough to shrink a one-off mention toward the mean.
+ */
+export const ASPECT_CONFIDENCE = 8;
+
+function aspectAdjusted(rating: number, mentions: number): number {
+  return (
+    (ASPECT_CONFIDENCE * RATING_PRIOR + mentions * rating) /
+    (ASPECT_CONFIDENCE + mentions)
+  );
+}
+
+/**
+ * The rating that should drive the quality component, given which aspects
+ * the user chose to rank by. Falls back to the overall trust-adjusted
+ * rating when no aspects are selected or the place has none of them.
+ */
+export function qualityRatingFor(
+  restaurant: Restaurant,
+  selectedAspects: Aspect[],
+): { rating: number; basis: Aspect[] } {
+  const overall = adjustedRating(restaurant.rating, restaurant.ratingCount);
+  if (selectedAspects.length === 0 || !restaurant.aspects) {
+    return { rating: overall, basis: [] };
+  }
+
+  const used: Aspect[] = [];
+  let sum = 0;
+  for (const a of selectedAspects) {
+    const score = restaurant.aspects[a];
+    if (score) {
+      sum += aspectAdjusted(score.rating, score.mentions);
+      used.push(a);
+    }
+  }
+  if (used.length === 0) return { rating: overall, basis: [] };
+  return { rating: sum / used.length, basis: used };
+}
+
 // ── Component normalizers (each returns 0–1) ─────────────────
 
 function distanceScore(distanceMeters: number, radiusMeters: number): number {
@@ -99,13 +141,15 @@ export function scoreRestaurant(
   origin: LatLng,
   radiusMeters: number,
   weights: RankWeights,
+  selectedAspects: Aspect[] = [],
 ): ScoreBreakdown {
   const distanceMeters = haversineMeters(origin, restaurant.location);
   const adjusted = adjustedRating(restaurant.rating, restaurant.ratingCount);
+  const quality = qualityRatingFor(restaurant, selectedAspects);
 
   const components = {
     distance: distanceScore(distanceMeters, radiusMeters),
-    quality: qualityScore(adjusted),
+    quality: qualityScore(quality.rating),
     popularity: popularityScore(restaurant.ratingCount),
   };
 
@@ -120,16 +164,25 @@ export function scoreRestaurant(
 
   return {
     adjustedRating: adjusted,
+    qualityRating: quality.rating,
+    qualityBasis: quality.basis,
     distanceMeters,
     components,
     total: Math.round(blended * 1000) / 10, // 0–100, one decimal
-    reasons: buildReasons(restaurant, adjusted, distanceMeters, components),
+    reasons: buildReasons(
+      restaurant,
+      adjusted,
+      quality,
+      distanceMeters,
+      components,
+    ),
   };
 }
 
 function buildReasons(
   r: Restaurant,
   adjusted: number,
+  quality: { rating: number; basis: Aspect[] },
   distanceMeters: number,
   components: ScoreBreakdown["components"],
 ): string[] {
@@ -139,6 +192,12 @@ function buildReasons(
   reasons.push(
     `${miles < 0.15 ? "Right next to you" : `${miles.toFixed(1)} mi away`} (proximity ${pct(components.distance)})`,
   );
+
+  if (quality.basis.length > 0) {
+    reasons.push(
+      `Ranked by ${quality.basis.join(" + ")}: ${quality.rating.toFixed(2)}★`,
+    );
+  }
 
   if (r.rating != null) {
     const drift = r.rating - adjusted;
@@ -214,6 +273,7 @@ export function rankRestaurants(
       filters.origin,
       filters.radiusMeters,
       filters.weights,
+      filters.aspects,
     );
     if (!passesFilters(r, score.distanceMeters, filters)) continue;
     scored.push({ restaurant: r, score });
@@ -234,9 +294,11 @@ function sortRanked(
       return ranked.sort(byDistance);
 
     case "top_rated":
+      // Uses the quality rating, so "Top rated" respects the aspect
+      // selection (e.g. top-rated *for food*).
       return ranked.sort(
         (a, b) =>
-          b.score.adjustedRating - a.score.adjustedRating ||
+          b.score.qualityRating - a.score.qualityRating ||
           b.restaurant.ratingCount - a.restaurant.ratingCount,
       );
 
@@ -255,6 +317,7 @@ function sortRanked(
 
 function valueScore(r: RankedRestaurant): number {
   const price = r.restaurant.priceLevel === 0 ? 2 : r.restaurant.priceLevel;
-  // Each price tier above $ costs ~0.35★ of "worth it".
-  return r.score.adjustedRating - (price - 1) * 0.35;
+  // Each price tier above $ costs ~0.35★ of "worth it". Uses the quality
+  // rating so value respects the aspect selection too.
+  return r.score.qualityRating - (price - 1) * 0.35;
 }

@@ -66,6 +66,19 @@ export function tokenize(input: string): string[] {
     .filter((t) => t.length > 1 && !STOPWORDS.has(t));
 }
 
+/**
+ * Like tokenize but keeps stopwords. Aspect detection needs words such as
+ * "food" that the search stopword list deliberately drops.
+ */
+export function tokenizeRaw(input: string): string[] {
+  return input
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .map(stem)
+    .filter((t) => t.length > 1);
+}
+
 /** Naive suffix stemmer — enough to unify plurals/tenses for matching. */
 export function stem(word: string): string {
   let w = word;
@@ -202,4 +215,89 @@ export function textMatches(
     if (expanded.has(tok)) return true;
   }
   return false;
+}
+
+// ── Aspect derivation ────────────────────────────────────────
+//
+// Google's API has no per-aspect (food/service/atmosphere/value)
+// ratings, so when we only have review text we infer them: a review
+// that talks about "service" contributes its star rating to the
+// service aspect, and so on. Sparse aspects get shrunk toward the mean
+// later, in ranking.
+
+import type { AspectRatings, Review } from "./types";
+
+const ASPECT_LEXICON: Record<string, string[]> = {
+  food: [
+    "food", "dish", "taste", "tasty", "flavor", "flavour", "delicious",
+    "meal", "menu", "cooked", "portion", "fresh", "ingredient", "entree",
+    "appetizer", "dessert", "bland", "overcooked", "undercooked", "seasoned",
+    "flavorful", "hearty", "authentic",
+  ],
+  service: [
+    "service", "staff", "waiter", "waitress", "server", "host", "hostess",
+    "friendly", "rude", "attentive", "slow", "waited", "manager", "prompt",
+    "accommodating", "welcoming", "unfriendly", "helpful",
+  ],
+  atmosphere: [
+    "atmosphere", "ambiance", "ambience", "vibe", "decor", "music", "loud",
+    "quiet", "cozy", "romantic", "lighting", "seating", "patio", "noisy",
+    "intimate", "charming", "crowded", "lively", "relaxed",
+  ],
+  value: [
+    "price", "priced", "expensive", "cheap", "worth", "overpriced", "value",
+    "pricey", "affordable", "deal", "bargain", "cost",
+  ],
+};
+
+/** Pre-stemmed lexicon sets for fast lookup. */
+const ASPECT_SETS: Record<string, Set<string>> = Object.fromEntries(
+  Object.entries(ASPECT_LEXICON).map(([k, words]) => [
+    k,
+    new Set(words.map(stem)),
+  ]),
+);
+
+/**
+ * Derive per-aspect ratings from a set of reviews. Each review's star
+ * rating is attributed to whichever aspects it discusses, weighted by how
+ * much it discusses them (capped so one review can't dominate).
+ */
+export function deriveAspects(reviews: Review[]): AspectRatings {
+  const acc: Record<
+    string,
+    { weightedSum: number; weight: number; reviews: number }
+  > = {
+    food: { weightedSum: 0, weight: 0, reviews: 0 },
+    service: { weightedSum: 0, weight: 0, reviews: 0 },
+    atmosphere: { weightedSum: 0, weight: 0, reviews: 0 },
+    value: { weightedSum: 0, weight: 0, reviews: 0 },
+  };
+
+  for (const rv of reviews) {
+    if (!rv.text || !rv.rating) continue;
+    const tokens = tokenizeRaw(rv.text);
+    for (const aspect of Object.keys(ASPECT_SETS)) {
+      const set = ASPECT_SETS[aspect];
+      let hits = 0;
+      for (const t of tokens) if (set.has(t)) hits++;
+      if (hits > 0) {
+        const w = Math.min(hits, 3); // cap influence of one review
+        acc[aspect].weightedSum += rv.rating * w;
+        acc[aspect].weight += w;
+        acc[aspect].reviews += 1;
+      }
+    }
+  }
+
+  const out: AspectRatings = {};
+  for (const [aspect, a] of Object.entries(acc)) {
+    if (a.weight > 0) {
+      out[aspect as keyof AspectRatings] = {
+        rating: a.weightedSum / a.weight,
+        mentions: a.reviews,
+      };
+    }
+  }
+  return out;
 }

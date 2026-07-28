@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  deriveAspects,
   expandQuery,
   highlightAll,
   highlightSnippet,
@@ -8,6 +9,7 @@ import {
   textMatches,
   tokenize,
 } from "@/lib/text";
+import type { Review } from "@/lib/types";
 
 describe("tokenize", () => {
   it("lowercases, strips punctuation, drops stopwords", () => {
@@ -83,5 +85,41 @@ describe("textMatches", () => {
     const expanded = expandQuery(tokenize("ramen"));
     expect(textMatches("the tonkotsu broth was rich", expanded)).toBe(true);
     expect(textMatches("great burgers", expanded)).toBe(false);
+  });
+});
+
+describe("deriveAspects", () => {
+  const rv = (rating: number, text: string): Review => ({
+    author: "A",
+    rating,
+    text,
+    relativeTime: "",
+    publishedAt: null,
+  });
+
+  it("attributes a review's rating to the aspect it discusses", () => {
+    const reviews = [
+      rv(5, "the food was delicious, best dish and flavor in town"),
+      rv(2, "the service was slow and the waiter was rude"),
+      rv(4, "cozy atmosphere, great ambiance and lighting"),
+    ];
+    const aspects = deriveAspects(reviews);
+    expect(aspects.food?.rating).toBeGreaterThan(4);
+    expect(aspects.service?.rating).toBeLessThan(3);
+    expect(aspects.atmosphere?.rating).toBeGreaterThan(3.5);
+  });
+
+  it("omits aspects nobody mentioned", () => {
+    const aspects = deriveAspects([rv(5, "amazing food, so tasty")]);
+    expect(aspects.food).toBeDefined();
+    expect(aspects.value).toBeUndefined();
+  });
+
+  it("counts mentions for confidence", () => {
+    const aspects = deriveAspects([
+      rv(5, "great food"),
+      rv(4, "good food and tasty dish"),
+    ]);
+    expect(aspects.food?.mentions).toBe(2);
   });
 });

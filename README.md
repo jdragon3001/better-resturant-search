@@ -24,6 +24,7 @@ complaints people have with Google restaurant search:
 | **It sends you to closed / far-away places** | **Open-now** filter and a precise **distance radius**; true straight-line distance + walk time on every card. |
 | **Weak price / distance filtering** | Exact price bands (`$`–`$$$$`), a mileage slider, a rating floor, and a minimum-review threshold — all composable. |
 | **You can't search *within* reviews** | Full-text **review search** with concept expansion — type `carbonara`, `quiet`, or `good for groups` and see matching, highlighted snippets. |
+| **One overall star hides that the food is great but service is slow** | **Rate on what you care about** — toggle Food / Service / Atmosphere / Value and the quality score uses only those, so a great kitchen isn't dragged down by slow service. |
 
 ---
 
@@ -113,6 +114,26 @@ Filters (radius, price, rating floor, minimum reviews, open-now) are applied bef
 ranking. None of it can be bought.
 
 ---
+
+## Rate on what you care about (per-aspect ranking)
+
+Toggle **Food, Service, Atmosphere, or Value** in the sidebar and the *quality*
+component is computed from only those aspects — so "I really only care about the food"
+actually reorders the list. Turn on **Food** alone and a spot with a great kitchen but
+slow service climbs, while a mediocre-food chain sinks. The active aspects are
+highlighted on every card and in the detail view, and "Top rated" / "Best value"
+respect them too.
+
+Google's API exposes **no** per-aspect sub-ratings (only one overall star — verified
+against the field reference), so the ratings are:
+
+- **Curated** in the demo dataset (each place has hand-tuned Food/Service/Atmosphere/
+  Value, with realistic contrasts).
+- **Derived from review text** in live Google mode: a review that talks about "service"
+  contributes its star rating to Service, one about "the food"/dishes to Food, and so
+  on ([`deriveAspects` in `lib/text.ts`](lib/text.ts)). Sparse aspects are shrunk toward
+  the mean, same as overall ratings. Because live reviews are capped at 5, the UI labels
+  these "inferred from reviews".
 
 ## Review search
 
