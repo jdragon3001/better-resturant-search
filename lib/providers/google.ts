@@ -12,6 +12,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import type { LatLng, PriceLevel, Restaurant, Review } from "../types";
+import { deriveAspects } from "../text";
 import type { CandidateQuery, CandidateResult, PlacesProvider } from "./index";
 
 const BASE = "https://places.googleapis.com/v1";
@@ -165,6 +166,7 @@ export class GooglePlacesProvider implements PlacesProvider {
       lat: p.location.latitude,
       lng: p.location.longitude,
     };
+    const reviews = withReviews ? mapReviews(p.reviews ?? []) : [];
     return {
       id: p.id,
       name: p.displayName?.text ?? "Unnamed",
@@ -174,6 +176,9 @@ export class GooglePlacesProvider implements PlacesProvider {
       ratingCount: typeof p.userRatingCount === "number" ? p.userRatingCount : 0,
       priceLevel: mapPriceLevel(p.priceLevel),
       cuisines: mapCuisines(p.types ?? []),
+      // Aspect ratings aren't in the API; derive them from review text
+      // when we have reviews (i.e. on the detail fetch).
+      aspects: reviews.length ? deriveAspects(reviews) : undefined,
       openNow:
         typeof p.currentOpeningHours?.openNow === "boolean"
           ? p.currentOpeningHours.openNow
@@ -181,7 +186,7 @@ export class GooglePlacesProvider implements PlacesProvider {
       phone: p.nationalPhoneNumber,
       website: p.websiteUri,
       googleMapsUri: p.googleMapsUri,
-      reviews: withReviews ? mapReviews(p.reviews ?? []) : [],
+      reviews,
       // Google never exposes the full set — at most 5.
       reviewsAreComplete: false,
     };

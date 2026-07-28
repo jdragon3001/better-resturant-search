@@ -10,6 +10,24 @@ export interface LatLng {
 /** Price level, normalized to 1–4 ($ – $$$$). 0 = unknown. */
 export type PriceLevel = 0 | 1 | 2 | 3 | 4;
 
+/** Review criteria the user can rank/filter by. */
+export type Aspect = "food" | "service" | "atmosphere" | "value";
+
+export const ASPECTS: Aspect[] = ["food", "service", "atmosphere", "value"];
+
+export interface AspectScore {
+  /** 1–5 star rating for this aspect. */
+  rating: number;
+  /**
+   * Confidence signal: how many reviews contributed to it (for derived
+   * aspects) or a stand-in review count (for curated demo data). Used to
+   * shrink sparse aspect ratings toward the mean.
+   */
+  mentions: number;
+}
+
+export type AspectRatings = Partial<Record<Aspect, AspectScore>>;
+
 export interface Review {
   author: string;
   /** 1–5 stars for this individual review. */
@@ -36,6 +54,8 @@ export interface Restaurant {
   priceLevel: PriceLevel;
   /** Cuisine / category tags, lowercased, e.g. ["thai", "asian"]. */
   cuisines: string[];
+  /** Per-aspect ratings (curated in demo, derived from reviews for Google). */
+  aspects?: AspectRatings;
   /** True if we know it is open right now; null when unknown. */
   openNow: boolean | null;
   phone?: string;
@@ -61,8 +81,16 @@ export interface RankWeights {
 }
 
 export interface ScoreBreakdown {
-  /** Trust-adjusted (Bayesian) rating on the 1–5 scale. */
+  /** Trust-adjusted (Bayesian) overall rating on the 1–5 scale. */
   adjustedRating: number;
+  /**
+   * The rating that actually drove the quality component. Equals
+   * adjustedRating when ranking by overall, or a trust-adjusted blend of
+   * the selected aspects (e.g. food-only) otherwise.
+   */
+  qualityRating: number;
+  /** Which aspects fed the quality score; empty = overall rating. */
+  qualityBasis: Aspect[];
   /** Straight-line distance from the search origin, in meters. */
   distanceMeters: number;
   /** Each component's normalized 0–1 contribution before weighting. */
@@ -121,6 +149,11 @@ export interface SearchFilters {
   openNow: boolean;
   /** Require at least this many ratings (kills the "5.0 from 3 reviews" trap). */
   minRatingCount: number;
+  /**
+   * Aspects to base the quality score on (e.g. ["food"] = rank by food
+   * only). Empty = use the overall rating.
+   */
+  aspects: Aspect[];
   sort: SortMode;
   weights: RankWeights;
 }

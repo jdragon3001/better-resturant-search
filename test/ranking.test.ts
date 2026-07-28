@@ -4,6 +4,7 @@ import {
   haversineMeters,
   metersToMiles,
   passesFilters,
+  qualityRatingFor,
   rankRestaurants,
   scoreRestaurant,
 } from "@/lib/ranking";
@@ -22,6 +23,7 @@ function makeRestaurant(p: Partial<Restaurant> & { id: string }): Restaurant {
     ratingCount: p.ratingCount ?? 100,
     priceLevel: p.priceLevel ?? 2,
     cuisines: p.cuisines ?? ["american"],
+    aspects: p.aspects,
     openNow: p.openNow ?? true,
     reviews: p.reviews ?? [],
     reviewsAreComplete: p.reviewsAreComplete ?? true,
@@ -39,6 +41,7 @@ function baseFilters(over: Partial<SearchFilters> = {}): SearchFilters {
     priceLevels: [],
     openNow: false,
     minRatingCount: 0,
+    aspects: [],
     sort: "best",
     weights: WEIGHT_PRESETS.balanced,
     ...over,
@@ -167,5 +170,69 @@ describe("rankRestaurants — the buried-gem scenario", () => {
     const priceyGood = makeRestaurant({ id: "pricey", rating: 4.7, ratingCount: 1000, priceLevel: 4 });
     const ranked = rankRestaurants([priceyGood, cheapGood], baseFilters({ sort: "best_value" }));
     expect(ranked[0].restaurant.id).toBe("cheap");
+  });
+});
+
+describe("aspect-based quality (rate on what you care about)", () => {
+  const greatFoodBadService = makeRestaurant({
+    id: "food-first",
+    rating: 4.2,
+    ratingCount: 2000,
+    aspects: {
+      food: { rating: 4.8, mentions: 2000 },
+      service: { rating: 3.3, mentions: 2000 },
+      atmosphere: { rating: 4.0, mentions: 2000 },
+      value: { rating: 4.2, mentions: 2000 },
+    },
+  });
+  const politeButBland = makeRestaurant({
+    id: "service-first",
+    rating: 4.2,
+    ratingCount: 2000,
+    aspects: {
+      food: { rating: 3.6, mentions: 2000 },
+      service: { rating: 4.8, mentions: 2000 },
+      atmosphere: { rating: 4.4, mentions: 2000 },
+      value: { rating: 4.2, mentions: 2000 },
+    },
+  });
+
+  it("qualityRatingFor uses the selected aspect", () => {
+    const q = qualityRatingFor(greatFoodBadService, ["food"]);
+    expect(q.basis).toEqual(["food"]);
+    expect(q.rating).toBeGreaterThan(4.6);
+  });
+
+  it("falls back to overall when no aspects are selected", () => {
+    const q = qualityRatingFor(greatFoodBadService, []);
+    expect(q.basis).toEqual([]);
+    expect(q.rating).toBeCloseTo(adjustedRating(4.2, 2000), 1);
+  });
+
+  it("falls back to overall when the place lacks the aspect data", () => {
+    const noAspects = makeRestaurant({ id: "none", rating: 4.5, ratingCount: 500 });
+    const q = qualityRatingFor(noAspects, ["food"]);
+    expect(q.basis).toEqual([]);
+  });
+
+  it("food-only ranking flips the order vs service-only", () => {
+    const pair = [politeButBland, greatFoodBadService];
+    const byFood = rankRestaurants(pair, baseFilters({ sort: "top_rated", aspects: ["food"] }));
+    expect(byFood[0].restaurant.id).toBe("food-first");
+
+    const byService = rankRestaurants(pair, baseFilters({ sort: "top_rated", aspects: ["service"] }));
+    expect(byService[0].restaurant.id).toBe("service-first");
+  });
+
+  it("records the quality basis in the score breakdown", () => {
+    const s = scoreRestaurant(
+      greatFoodBadService,
+      ORIGIN,
+      8000,
+      WEIGHT_PRESETS.balanced,
+      ["food"],
+    );
+    expect(s.qualityBasis).toEqual(["food"]);
+    expect(s.reasons.join(" ")).toMatch(/Ranked by food/i);
   });
 });

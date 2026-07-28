@@ -1,6 +1,6 @@
 "use client";
 
-import type { PriceLevel, RankWeights, SortMode } from "@/lib/types";
+import type { Aspect, PriceLevel, RankWeights, SortMode } from "@/lib/types";
 import { MILES_TO_METERS, WEIGHT_PRESETS } from "@/lib/params";
 
 export interface UiFilters {
@@ -9,6 +9,7 @@ export interface UiFilters {
   minRating: number;
   minRatingCount: number;
   openNow: boolean;
+  aspects: Aspect[];
   sort: SortMode;
   preset: keyof typeof WEIGHT_PRESETS;
   weights: RankWeights;
@@ -20,10 +21,18 @@ export const DEFAULT_UI_FILTERS: UiFilters = {
   minRating: 0,
   minRatingCount: 0,
   openNow: false,
+  aspects: [],
   sort: "best",
   preset: "balanced",
   weights: WEIGHT_PRESETS.balanced,
 };
+
+const ASPECT_OPTIONS: { id: Aspect; label: string; icon: string }[] = [
+  { id: "food", label: "Food", icon: "🍽️" },
+  { id: "service", label: "Service", icon: "🛎️" },
+  { id: "atmosphere", label: "Atmosphere", icon: "🕯️" },
+  { id: "value", label: "Value", icon: "💵" },
+];
 
 const SORTS: { id: SortMode; label: string; hint: string }[] = [
   { id: "best", label: "Best match", hint: "Your weighted blend" },
@@ -72,6 +81,15 @@ export function FiltersPanel({
     });
   };
 
+  const toggleAspect = (a: Aspect) => {
+    const has = value.aspects.includes(a);
+    onChange({
+      aspects: has
+        ? value.aspects.filter((x) => x !== a)
+        : [...value.aspects, a],
+    });
+  };
+
   return (
     <div className="space-y-5 text-sm">
       {/* Sort */}
@@ -88,6 +106,30 @@ export function FiltersPanel({
             </button>
           ))}
         </div>
+      </Section>
+
+      {/* Rate on what you care about */}
+      <Section
+        title="Rate on"
+        hint={value.aspects.length === 0 ? "Overall" : undefined}
+      >
+        <div className="grid grid-cols-2 gap-2">
+          {ASPECT_OPTIONS.map((a) => (
+            <button
+              key={a.id}
+              onClick={() => toggleAspect(a.id)}
+              className={`flex items-center gap-1.5 ${pill(value.aspects.includes(a.id))}`}
+            >
+              <span>{a.icon}</span>
+              {a.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-[11px] text-white/40">
+          {value.aspects.length === 0
+            ? "Using each place's overall rating."
+            : `Quality = ${value.aspects.join(" + ")} only. Service & atmosphere won't drag down a great kitchen.`}
+        </p>
       </Section>
 
       {/* Ranking preset — only meaningful for "Best match" */}

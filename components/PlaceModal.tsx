@@ -10,6 +10,7 @@ import {
 } from "@/lib/text";
 import { adjustedRating } from "@/lib/ranking";
 import { Stars } from "./Stars";
+import { AspectChips } from "./Aspects";
 import {
   formatCount,
   formatDistance,
@@ -147,6 +148,25 @@ export function PlaceModal({
               </div>
             </Stat>
           </div>
+
+          {/* aspect ratings */}
+          {place.aspects && (
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-sm font-semibold">Ratings by category</h3>
+                {!place.reviewsAreComplete && (
+                  <span className="text-[11px] text-white/40">
+                    inferred from reviews
+                  </span>
+                )}
+              </div>
+              <AspectChips
+                aspects={place.aspects}
+                highlight={item.score.qualityBasis}
+                size="md"
+              />
+            </div>
+          )}
 
           {/* why trust-adjusted */}
           {place.rating != null && place.ratingCount < 60 && (

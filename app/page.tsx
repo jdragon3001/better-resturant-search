@@ -75,6 +75,7 @@ export default function Home() {
           minRating: filters.minRating,
           minRatingCount: filters.minRatingCount,
           openNow: filters.openNow,
+          aspects: filters.aspects,
           sort: filters.sort,
           weights: filters.weights,
         }),
