@@ -29,6 +29,9 @@ const SF_PRESETS: Origin[] = [
   { label: "Hayes Valley", lat: 37.7765, lng: -122.4241 },
 ];
 
+/** Results revealed per "Show more" click. */
+const PAGE_SIZE = 20;
+
 const QUICK: { label: string; query: string }[] = [
   { label: "Anything good", query: "" },
   { label: "Tacos", query: "tacos" },
@@ -89,7 +92,6 @@ function Home() {
           minRating: filters.minRating,
           minRatingCount: filters.minRatingCount,
           openNow: filters.openNow,
-          aspects: filters.aspects,
           sort: filters.sort,
           weights: filters.weights,
         }),
@@ -147,10 +149,14 @@ function Home() {
       (filters.priceLevels.length ? 1 : 0) +
       (filters.minRating > 0 ? 1 : 0) +
       (filters.minRatingCount > 0 ? 1 : 0) +
-      (filters.openNow ? 1 : 0) +
-      (filters.aspects.length ? 1 : 0),
+      (filters.openNow ? 1 : 0),
     [filters],
   );
+
+  // Show a page at a time, and start over whenever the result set changes.
+  const [shown, setShown] = useState(PAGE_SIZE);
+  useEffect(() => setShown(PAGE_SIZE), [data]);
+  const visible = results.slice(0, shown);
 
   return (
     <main className="min-h-screen">
@@ -258,7 +264,7 @@ function Home() {
           )}
 
           <div className="space-y-3">
-            {results.map((item, i) => (
+            {visible.map((item, i) => (
               <ResultCard
                 key={item.restaurant.id}
                 item={item}
@@ -267,6 +273,19 @@ function Home() {
               />
             ))}
           </div>
+
+          {shown < results.length && (
+            <button
+              onClick={() => setShown((n) => n + PAGE_SIZE)}
+              className="mt-3 w-full rounded-xl bg-surface border border-line hover:border-faint px-4 py-3 text-sm font-medium text-fg transition-colors"
+            >
+              Show {Math.min(PAGE_SIZE, results.length - shown)} more
+              <span className="text-faint font-normal">
+                {" "}
+                · {shown} of {results.length}
+              </span>
+            </button>
+          )}
         </div>
       </section>
 

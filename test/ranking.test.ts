@@ -42,7 +42,7 @@ function baseFilters(over: Partial<SearchFilters> = {}): SearchFilters {
     openNow: false,
     minRatingCount: 0,
     aspects: [],
-    sort: "best",
+    sort: "closest",
     weights: WEIGHT_PRESETS.balanced,
     ...over,
   };
@@ -152,25 +152,14 @@ describe("rankRestaurants — the buried-gem scenario", () => {
     expect(ranked[0].restaurant.id).toBe("chain");
   });
 
-  it("top_rated sort surfaces the gem the user never saw", () => {
-    const ranked = rankRestaurants([chain, gem], baseFilters({ sort: "top_rated" }));
-    expect(ranked[0].restaurant.id).toBe("gem");
-  });
-
-  it("quality-weighted best match surfaces the gem", () => {
+  it("highest-rated sort surfaces the gem over the closer chain", () => {
     const ranked = rankRestaurants(
       [chain, gem],
-      baseFilters({ sort: "best", weights: WEIGHT_PRESETS.quality }),
+      baseFilters({ sort: "top_rated" }),
     );
     expect(ranked[0].restaurant.id).toBe("gem");
   });
 
-  it("best_value rewards rating relative to price", () => {
-    const cheapGood = makeRestaurant({ id: "cheap", rating: 4.7, ratingCount: 1000, priceLevel: 1 });
-    const priceyGood = makeRestaurant({ id: "pricey", rating: 4.7, ratingCount: 1000, priceLevel: 4 });
-    const ranked = rankRestaurants([priceyGood, cheapGood], baseFilters({ sort: "best_value" }));
-    expect(ranked[0].restaurant.id).toBe("cheap");
-  });
 });
 
 describe("aspect-based quality (rate on what you care about)", () => {
@@ -217,11 +206,14 @@ describe("aspect-based quality (rate on what you care about)", () => {
 
   it("food-only ranking flips the order vs service-only", () => {
     const pair = [politeButBland, greatFoodBadService];
-    const byFood = rankRestaurants(pair, baseFilters({ sort: "top_rated", aspects: ["food"] }));
-    expect(byFood[0].restaurant.id).toBe("food-first");
-
-    const byService = rankRestaurants(pair, baseFilters({ sort: "top_rated", aspects: ["service"] }));
-    expect(byService[0].restaurant.id).toBe("service-first");
+    // Same location and review count, so the aspect choice is what moves them.
+    const byAspect = (a: "food" | "service") =>
+      rankRestaurants(
+        pair,
+        baseFilters({ sort: "top_rated", aspects: [a] }),
+      );
+    expect(byAspect("food")[0].restaurant.id).toBe("food-first");
+    expect(byAspect("service")[0].restaurant.id).toBe("service-first");
   });
 
   it("records the quality basis in the score breakdown", () => {

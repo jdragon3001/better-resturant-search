@@ -16,7 +16,7 @@ export const MILES_TO_METERS = 1609.344;
 export const DEFAULT_RADIUS_METERS = Math.round(3 * MILES_TO_METERS);
 export const MAX_RADIUS_METERS = 50_000; // Google's hard cap
 
-const SORTS: SortMode[] = ["best", "closest", "top_rated", "best_value"];
+const SORTS: SortMode[] = ["closest", "top_rated"];
 
 /** Named weight presets the UI exposes. */
 export const WEIGHT_PRESETS: Record<string, RankWeights> = {
@@ -53,7 +53,7 @@ export function parseFilters(input: unknown): SearchFilters {
 
   const sort = SORTS.includes(o.sort as SortMode)
     ? (o.sort as SortMode)
-    : "best";
+    : "closest";
 
   return {
     query: typeof o.query === "string" ? o.query.slice(0, 120) : "",

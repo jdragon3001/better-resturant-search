@@ -131,61 +131,8 @@ export function ResultCard({
               ))}
             </div>
           )}
-
-          <ScoreBar score={score} />
         </div>
       </div>
     </button>
-  );
-}
-
-function ScoreBar({ score }: { score: RankedRestaurant["score"] }) {
-  const parts = [
-    {
-      label: "How close",
-      value: score.components.distance,
-      color: "bg-sky-500",
-    },
-    {
-      label: "How good",
-      value: score.components.quality,
-      color: "bg-emerald-500",
-    },
-    {
-      label: "How well known",
-      value: score.components.popularity,
-      color: "bg-violet-500",
-    },
-  ];
-  return (
-    <div className="mt-3">
-      <div className="flex items-center gap-1.5 text-[11px] text-faint mb-1.5">
-        <span
-          className="inline-flex items-center gap-1 underline decoration-dotted decoration-faint/50 underline-offset-2 cursor-help"
-          title="Three things decide the order: how close it is, how good the reviews are, and how many people have been. A full bar means it scores near the top of today's results on that one."
-        >
-          <Info size={11} strokeWidth={2} />
-          Why it ranks here
-        </span>
-        <span className="ml-auto font-semibold text-muted">
-          {score.total.toFixed(0)}/100
-        </span>
-      </div>
-      <div className="flex gap-2">
-        {parts.map((p) => (
-          <div key={p.label} className="flex-1">
-            <div className="h-1.5 rounded-full bg-line overflow-hidden">
-              <div
-                className={`h-full ${p.color} rounded-full`}
-                style={{ width: `${Math.round(p.value * 100)}%` }}
-              />
-            </div>
-            <div className="mt-1 text-[9px] text-faint text-center truncate">
-              {p.label}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }

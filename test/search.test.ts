@@ -16,7 +16,7 @@ function filters(over: Partial<SearchFilters> = {}): SearchFilters {
     openNow: false,
     minRatingCount: 0,
     aspects: [],
-    sort: "best",
+    sort: "closest",
     weights: WEIGHT_PRESETS.balanced,
     ...over,
   };
@@ -70,8 +70,12 @@ describe("runSearch (demo)", () => {
 
   it("food-only ranking rates a great-food/weak-service place above its overall", async () => {
     // Casa Verde Cantina is seeded food 4.5 / service 3.5.
-    const overall = await runSearch(filters({ sort: "top_rated" }), provider);
-    const food = await runSearch(filters({ sort: "top_rated", aspects: ["food"] }), provider);
+    const byQuality = { sort: "top_rated" as const };
+    const overall = await runSearch(filters(byQuality), provider);
+    const food = await runSearch(
+      filters({ ...byQuality, aspects: ["food"] }),
+      provider,
+    );
     const pos = (res: typeof overall, name: string) =>
       res.results.findIndex((r) => r.restaurant.name === name);
     // Its quality basis should reflect the food selection.

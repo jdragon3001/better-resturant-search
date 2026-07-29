@@ -133,7 +133,13 @@ export interface RankedRestaurant {
 
 // ── Search request / response ────────────────────────────────
 
-export type SortMode = "best" | "closest" | "top_rated" | "best_value";
+/**
+ * Quality is a filter, not part of the ordering — you set a minimum
+ * rating and review count, then choose whether the survivors come back
+ * nearest-first or best-rated-first. There is deliberately no blended
+ * "best overall" score.
+ */
+export type SortMode = "closest" | "top_rated";
 
 export interface SearchFilters {
   /** e.g. "thai", "best food", "tacos" — free text, optional. */

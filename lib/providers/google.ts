@@ -18,6 +18,14 @@ import type { CandidateQuery, CandidateResult, PlacesProvider } from "./index";
 const BASE = "https://places.googleapis.com/v1";
 const TIMEOUT_MS = 10_000;
 
+/** Google's own per-request ceiling. */
+const PAGE_SIZE = 20;
+/**
+ * Google stops issuing page tokens after three pages, so 60 is the real
+ * maximum however hard we ask. Each page is a separate billed call.
+ */
+const MAX_PAGES = 3;
+
 // Fields for list calls (no reviews — we fetch those lazily per place).
 const SEARCH_MASK = [
   "places.id",
@@ -31,6 +39,7 @@ const SEARCH_MASK = [
   "places.types",
   "places.primaryType",
   "places.googleMapsUri",
+  "nextPageToken",
 ].join(",");
 
 const DETAILS_MASK = [
@@ -56,19 +65,31 @@ export class GooglePlacesProvider implements PlacesProvider {
 
   async findCandidates(q: CandidateQuery): Promise<CandidateResult> {
     const notices: string[] = [];
-    const body = q.query.trim()
-      ? this.textSearchBody(q)
-      : this.nearbyBody(q);
-    const endpoint = q.query.trim()
-      ? `${BASE}/places:searchText`
-      : `${BASE}/places:searchNearby`;
+    const endpoint = `${BASE}/places:searchText`;
+    const seen = new Set<string>();
+    const restaurants: Restaurant[] = [];
+    let pageToken: string | undefined;
 
-    const data = await this.post(endpoint, body, SEARCH_MASK);
-    const places: any[] = data?.places ?? [];
-    const restaurants = places
-      .filter(isActuallyARestaurant)
-      .map((p) => this.mapPlace(p))
-      .filter((r): r is Restaurant => r !== null);
+    // Text Search is used even for a blank query (as "restaurant"),
+    // because searchNearby has no pagination at all — it caps at 20 and
+    // offers no nextPageToken, so it can never show you more.
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const data = await this.post(
+        endpoint,
+        this.textSearchBody(q, pageToken),
+        SEARCH_MASK,
+      );
+      for (const p of (data?.places ?? []) as any[]) {
+        if (!isActuallyARestaurant(p)) continue;
+        const r = this.mapPlace(p);
+        if (r && !seen.has(r.id)) {
+          seen.add(r.id);
+          restaurants.push(r);
+        }
+      }
+      pageToken = data?.nextPageToken;
+      if (!pageToken) break;
+    }
 
     if (restaurants.length === 0) {
       notices.push("Google returned no restaurants for this search area.");
@@ -85,25 +106,13 @@ export class GooglePlacesProvider implements PlacesProvider {
 
   // ── request bodies ─────────────────────────────────────────
 
-  private nearbyBody(q: CandidateQuery) {
+  private textSearchBody(q: CandidateQuery, pageToken?: string) {
     return {
-      includedTypes: ["restaurant"],
-      maxResultCount: 20,
-      rankPreference: "POPULARITY",
-      locationRestriction: {
-        circle: {
-          center: { latitude: q.origin.lat, longitude: q.origin.lng },
-          radius: Math.min(50_000, Math.max(1, q.radiusMeters)),
-        },
-      },
-    };
-  }
-
-  private textSearchBody(q: CandidateQuery) {
-    return {
-      textQuery: q.query,
+      // A blank query still has to be *some* text for Text Search.
+      textQuery: q.query.trim() || "restaurant",
       includedType: "restaurant",
-      maxResultCount: 20,
+      maxResultCount: PAGE_SIZE,
+      ...(pageToken && { pageToken }),
       locationBias: {
         circle: {
           center: { latitude: q.origin.lat, longitude: q.origin.lng },

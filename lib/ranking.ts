@@ -290,34 +290,19 @@ function sortRanked(
     a.score.distanceMeters - b.score.distanceMeters;
 
   switch (filters.sort) {
-    case "closest":
-      return ranked.sort(byDistance);
-
     case "top_rated":
-      // Uses the quality rating, so "Top rated" respects the aspect
-      // selection (e.g. top-rated *for food*).
+      // Filters have already cut anything below the minimum rating and
+      // review count, so this just orders the survivors. Ties go to the
+      // one more people have rated, then to the closer one.
       return ranked.sort(
         (a, b) =>
           b.score.qualityRating - a.score.qualityRating ||
-          b.restaurant.ratingCount - a.restaurant.ratingCount,
+          b.restaurant.ratingCount - a.restaurant.ratingCount ||
+          byDistance(a, b),
       );
 
-    case "best_value":
-      // Reward high trust-adjusted rating and low price; break ties
-      // by distance. Unknown price is treated as mid ($$).
-      return ranked.sort((a, b) => valueScore(b) - valueScore(a) || byDistance(a, b));
-
-    case "best":
+    case "closest":
     default:
-      return ranked.sort(
-        (a, b) => b.score.total - a.score.total || byDistance(a, b),
-      );
+      return ranked.sort(byDistance);
   }
-}
-
-function valueScore(r: RankedRestaurant): number {
-  const price = r.restaurant.priceLevel === 0 ? 2 : r.restaurant.priceLevel;
-  // Each price tier above $ costs ~0.35★ of "worth it". Uses the quality
-  // rating so value respects the aspect selection too.
-  return r.score.qualityRating - (price - 1) * 0.35;
 }
