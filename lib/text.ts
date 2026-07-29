@@ -256,6 +256,35 @@ export function textMatches(
   return false;
 }
 
+/**
+ * One expansion group per word the user typed, so the words can be
+ * required independently instead of being flattened into one bag of
+ * terms where any single hit counts.
+ */
+export function queryTermGroups(query: string): Map<string, number>[] {
+  return tokenize(query).map((t) => expandQuery([t]));
+}
+
+/**
+ * Does this text match EVERY word the user typed?
+ *
+ * Ranking can afford to treat a query as "any of these, scored" — a
+ * yes/no filter cannot. Someone searching "fried rice" wants the dish,
+ * and matching either word alone buries it under every review that
+ * merely mentions rice. Each word may still be satisfied by one of its
+ * concept synonyms, so this tightens the filter without making it
+ * literal-minded.
+ */
+export function textMatchesAll(
+  text: string,
+  groups: Map<string, number>[],
+): boolean {
+  if (groups.length === 0) return true;
+  const words = tokenize(text);
+  if (words.length === 0) return false;
+  return groups.every((g) => words.some((w) => termWeightFor(w, g)));
+}
+
 // ── Aspect derivation ────────────────────────────────────────
 //
 // Google's API has no per-aspect (food/service/atmosphere/value)

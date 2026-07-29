@@ -12,9 +12,16 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import type { RankedRestaurant, Restaurant, Review } from "@/lib/types";
-import { expandQuery, highlightAll, textMatches, tokenize } from "@/lib/text";
-import { adjustedRating } from "@/lib/ranking";
+import type { Aspect, Restaurant, Review } from "@/lib/types";
+import {
+  expandQuery,
+  highlightAll,
+  queryTermGroups,
+  textMatchesAll,
+  tokenize,
+} from "@/lib/text";
+import { adjustedRating, haversineMeters } from "@/lib/ranking";
+import type { Origin } from "./LocationBar";
 import { Stars } from "./Stars";
 import { AspectChips } from "./Aspects";
 import { InfoTip } from "./InfoTip";
@@ -37,19 +44,32 @@ type FullState =
   | { status: "error"; message: string };
 
 export function PlaceModal({
-  item,
+  initial,
+  origin,
+  locationKnown = true,
+  qualityBasis,
   onClose,
 }: {
-  item: RankedRestaurant;
+  initial: Restaurant;
+  /** Where "distance" is measured from. */
+  origin: Origin;
+  /** Aspects that drove this place's rank; absent when it wasn't ranked. */
+  qualityBasis?: Aspect[];
+  /**
+   * False when the modal was opened straight from the search box, where
+   * all we had was a name and a town — there is no honest distance to
+   * show until the details land.
+   */
+  locationKnown?: boolean;
   onClose: () => void;
 }) {
-  const initial = item.restaurant;
   const [place, setPlace] = useState<Restaurant>(initial);
   const [source, setSource] = useState<"google" | "demo">("demo");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reviewQuery, setReviewQuery] = useState("");
   const [full, setFull] = useState<FullState>({ status: "idle" });
+  const [located, setLocated] = useState(locationKnown);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,6 +81,7 @@ export function PlaceModal({
         if (cancelled) return;
         setPlace(data.place);
         setSource(data.source);
+        setLocated(true);
       })
       .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)))
       .finally(() => !cancelled && setLoading(false));
@@ -120,16 +141,19 @@ export function PlaceModal({
     () => (reviewQuery.trim() ? expandQuery(tokenize(reviewQuery)) : null),
     [reviewQuery],
   );
+  // Highlighting stays generous (any matched word lights up); the filter
+  // itself demands every word, so "fried rice" means the dish.
+  const groups = useMemo(() => queryTermGroups(reviewQuery), [reviewQuery]);
   const filteredReviews = useMemo(
     () =>
-      expanded
-        ? activeReviews.filter((rv) => textMatches(rv.text, expanded))
+      groups.length
+        ? activeReviews.filter((rv) => textMatchesAll(rv.text, groups))
         : activeReviews,
-    [activeReviews, expanded],
+    [activeReviews, groups],
   );
 
   const adjusted = adjustedRating(place.rating, place.ratingCount);
-  const dist = item.score.distanceMeters;
+  const dist = located ? haversineMeters(origin, place.location) : null;
 
   return (
     <div
@@ -179,9 +203,11 @@ export function PlaceModal({
           <div className="grid grid-cols-3 gap-3">
             <Stat label="Distance">
               <div className="text-base font-semibold text-fg">
-                {formatDistance(dist)}
+                {dist == null ? "—" : formatDistance(dist)}
               </div>
-              <div className="text-[11px] text-faint">{formatWalk(dist)}</div>
+              <div className="text-[11px] text-faint">
+                {dist == null ? "working it out…" : formatWalk(dist)}
+              </div>
             </Stat>
             <Stat label="Fair rating" tip={FAIR_RATING_TIP}>
               <div className="flex items-center gap-1.5">
@@ -225,7 +251,7 @@ export function PlaceModal({
               </div>
               <AspectChips
                 aspects={place.aspects}
-                highlight={item.score.qualityBasis}
+                highlight={qualityBasis}
                 size="md"
               />
             </div>
@@ -313,7 +339,7 @@ function ReviewSection({
   activeReviews: Review[];
   expanded: Map<string, number> | null;
 }) {
-  const fetchingFull = source === "google" && full.status === "loading";
+  const fetchingFull = full.status === "loading";
 
   return (
     <div>
@@ -342,7 +368,7 @@ function ReviewSection({
         />
       </div>
 
-      {fetchingFull && (
+      {fetchingFull && source === "google" && (
         <p className="mt-2.5 flex items-center gap-2 text-[11px] text-muted">
           <Loader2 size={13} className="animate-spin shrink-0" />
           Fetching all {formatCount(place.ratingCount)} reviews from Google
@@ -389,6 +415,12 @@ function ReviewSection({
         {filteredReviews.map((rv, i) => (
           <ReviewRow key={`${rv.author}-${i}`} review={rv} expanded={expanded} />
         ))}
+        {fetchingFull && (
+          <p className="flex items-center justify-center gap-2 py-4 text-xs text-muted">
+            <Loader2 size={14} className="animate-spin shrink-0" />
+            Loading more reviews…
+          </p>
+        )}
       </div>
     </div>
   );

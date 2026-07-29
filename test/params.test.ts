@@ -24,7 +24,7 @@ describe("parseFilters", () => {
     expect(f.radiusMeters).toBe(DEFAULT_RADIUS_METERS);
     expect(f.minRating).toBe(0);
     expect(f.maxRating).toBe(5);
-    expect(f.sort).toBe("closest");
+    expect(f.sort).toBe("top_rated");
     expect(f.weights).toEqual(WEIGHT_PRESETS.balanced);
   });
 
@@ -46,7 +46,7 @@ describe("parseFilters", () => {
 
   it("falls back to a valid sort", () => {
     const f = parseFilters({ lat: 37, lng: -122, sort: "nonsense" });
-    expect(f.sort).toBe("closest");
+    expect(f.sort).toBe("top_rated");
   });
 
   it("truncates an overlong query", () => {

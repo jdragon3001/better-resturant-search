@@ -8,7 +8,8 @@ import {
   TriangleAlert,
   UtensilsCrossed,
 } from "lucide-react";
-import type { RankedRestaurant, SearchResponse } from "@/lib/types";
+import type { Aspect, Restaurant, SearchResponse } from "@/lib/types";
+import { RestaurantSearch } from "@/components/RestaurantSearch";
 import {
   DEFAULT_UI_FILTERS,
   FiltersPanel,
@@ -59,10 +60,15 @@ function Home() {
   const [data, setData] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<RankedRestaurant | null>(null);
+  const [selected, setSelected] = useState<{
+    place: Restaurant;
+    locationKnown: boolean;
+    qualityBasis?: Aspect[];
+  } | null>(null);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [placeQuery, setPlaceQuery] = useState("");
 
   useEffect(() => {
     fetch("/api/config")
@@ -210,6 +216,18 @@ function Home() {
             ))}
           </div>
 
+          {/* Needs Google's nationwide index; the demo dataset has none. */}
+          {config?.live && (
+            <div className="mt-3 flex">
+              <RestaurantSearch
+                value={placeQuery}
+                onChange={setPlaceQuery}
+                enabled
+                onOpen={(place) => setSelected({ place, locationKnown: false })}
+              />
+            </div>
+          )}
+
           <LocationBar
             origin={origin}
             onPick={setOrigin}
@@ -269,7 +287,13 @@ function Home() {
                 key={item.restaurant.id}
                 item={item}
                 rank={i + 1}
-                onOpen={() => setSelected(item)}
+                onOpen={() =>
+                  setSelected({
+                    place: item.restaurant,
+                    locationKnown: true,
+                    qualityBasis: item.score.qualityBasis,
+                  })
+                }
               />
             ))}
           </div>
@@ -290,7 +314,14 @@ function Home() {
       </section>
 
       {selected && (
-        <PlaceModal item={selected} onClose={() => setSelected(null)} />
+        <PlaceModal
+          key={selected.place.id}
+          initial={selected.place}
+          origin={origin}
+          locationKnown={selected.locationKnown}
+          qualityBasis={selected.qualityBasis}
+          onClose={() => setSelected(null)}
+        />
       )}
 
       <Footer />

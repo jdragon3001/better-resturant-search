@@ -53,7 +53,7 @@ export function parseFilters(input: unknown): SearchFilters {
 
   const sort = SORTS.includes(o.sort as SortMode)
     ? (o.sort as SortMode)
-    : "closest";
+    : "top_rated";
 
   return {
     query: typeof o.query === "string" ? o.query.slice(0, 120) : "",

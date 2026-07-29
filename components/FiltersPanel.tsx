@@ -21,7 +21,7 @@ export const DEFAULT_UI_FILTERS: UiFilters = {
   minRating: 0,
   minRatingCount: 0,
   openNow: false,
-  sort: "closest",
+  sort: "top_rated",
   weights: WEIGHT_PRESETS.balanced,
 };
 
@@ -31,13 +31,13 @@ const SORTS: {
   hint: string;
   icon: typeof Award;
 }[] = [
-  { id: "closest", label: "Closest", hint: "Shortest trip", icon: Navigation },
   {
     id: "top_rated",
     label: "Highest rated",
     hint: "Best stars first",
     icon: Award,
   },
+  { id: "closest", label: "Closest", hint: "Shortest trip", icon: Navigation },
 ];
 
 const PRICE_LABELS: Record<number, string> = {
