@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAllReviews, peekCache } from "@/lib/reviews/store";
 import { isLiveConfigured } from "@/lib/providers";
+import { isVerified } from "@/lib/gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,10 @@ export async function GET(
   request: Request,
   { params }: { params: { id: string } },
 ) {
+  if (!isVerified(request)) {
+    return NextResponse.json({ error: "Not verified." }, { status: 401 });
+  }
+
   const id = params.id;
   if (!id) {
     return NextResponse.json({ error: "Missing place id." }, { status: 400 });

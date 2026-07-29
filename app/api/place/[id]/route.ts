@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import { resolveProvider } from "@/lib/providers";
+import { isVerified } from "@/lib/gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: { id: string } },
 ) {
+  if (!isVerified(request)) {
+    return NextResponse.json({ error: "Not verified." }, { status: 401 });
+  }
+
   const id = params.id;
   if (!id) {
     return NextResponse.json({ error: "Missing place id." }, { status: 400 });

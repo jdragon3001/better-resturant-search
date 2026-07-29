@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LoaderCircle,
-  LocateFixed,
   Search,
   SlidersHorizontal,
   TriangleAlert,
@@ -20,12 +19,8 @@ import { PlaceModal } from "@/components/PlaceModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { InfoTip } from "@/components/InfoTip";
 import { fetchJson } from "@/lib/fetch-json";
-
-interface Origin {
-  lat: number;
-  lng: number;
-  label: string;
-}
+import { Gate } from "@/components/Gate";
+import { LocationBar, type Origin } from "@/components/LocationBar";
 
 const SF_PRESETS: Origin[] = [
   { label: "Union Square", lat: 37.7879, lng: -122.4074 },
@@ -45,7 +40,15 @@ const QUICK: { label: string; query: string }[] = [
   { label: "Date night", query: "romantic" },
 ];
 
-export default function Home() {
+export default function Page() {
+  return (
+    <Gate>
+      <Home />
+    </Gate>
+  );
+}
+
+function Home() {
   const [config, setConfig] = useState<{ live: boolean } | null>(null);
   const [origin, setOrigin] = useState<Origin>(SF_PRESETS[0]);
   const [query, setQuery] = useState("");
@@ -55,6 +58,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<RankedRestaurant | null>(null);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
@@ -113,9 +117,11 @@ export default function Home() {
       setGeoStatus("This browser won't share your location.");
       return;
     }
-    setGeoStatus("Finding you…");
+    setLocating(true);
+    setGeoStatus(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        setLocating(false);
         setOrigin({
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
@@ -127,7 +133,10 @@ export default function Home() {
             : null,
         );
       },
-      () => setGeoStatus("Couldn't find you — pick a spot below instead."),
+      () => {
+        setLocating(false);
+        setGeoStatus("Couldn't find you — type an address instead.");
+      },
       { enableHighAccuracy: true, timeout: 8000 },
     );
   };
@@ -165,13 +174,6 @@ export default function Home() {
               />
             </div>
             <button
-              onClick={useMyLocation}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-recess hover:border-faint border border-line px-4 py-3 text-sm font-medium text-fg whitespace-nowrap transition-colors"
-            >
-              <LocateFixed size={16} strokeWidth={2} />
-              Use my location
-            </button>
-            <button
               onClick={() => setFiltersOpen((v) => !v)}
               aria-expanded={filtersOpen}
               className="lg:hidden inline-flex items-center justify-center gap-2 rounded-xl bg-recess hover:border-faint border border-line px-4 py-3 text-sm font-medium text-fg transition-colors"
@@ -202,24 +204,15 @@ export default function Home() {
             ))}
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-faint">Searching near</span>
-            <span className="text-fg font-semibold">{origin.label}</span>
-            <span className="text-line">|</span>
-            {SF_PRESETS.map((p) => (
-              <button
-                key={p.label}
-                onClick={() => setOrigin(p)}
-                className={`rounded-md px-2 py-1 border transition-colors ${
-                  origin.label === p.label
-                    ? "border-brand text-fg bg-brand-tint"
-                    : "border-line text-muted hover:border-faint"
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
+          <LocationBar
+            origin={origin}
+            onPick={setOrigin}
+            onUseMyLocation={useMyLocation}
+            locating={locating}
+            // The fixed SF shortcuts only make sense against the demo
+            // dataset; on live data your own recent addresses do.
+            presets={config?.live === false ? SF_PRESETS : undefined}
+          />
           {geoStatus && (
             <p className="mt-2.5 flex items-center gap-1.5 text-xs text-warn">
               <TriangleAlert size={13} strokeWidth={2} />

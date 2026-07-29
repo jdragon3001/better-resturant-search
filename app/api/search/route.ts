@@ -2,11 +2,16 @@ import { NextResponse } from "next/server";
 import { parseFilters, ValidationError } from "@/lib/params";
 import { runSearch } from "@/lib/search";
 import { resolveProvider } from "@/lib/providers";
+import { isVerified } from "@/lib/gate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  if (!isVerified(request)) {
+    return NextResponse.json({ error: "Not verified." }, { status: 401 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();
