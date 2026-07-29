@@ -2,30 +2,76 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+  Theme tokens. Every component uses the semantic names (bg / surface /
+  line / fg / muted …) and never a raw colour, so switching themes is a
+  variable swap instead of a per-class rewrite.
+
+  Values are raw RGB channels so Tailwind's `/50` opacity syntax works.
+*/
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
     Arial, sans-serif;
+
+  /* light (default) */
+  --bg: 247 247 249;
+  --surface: 255 255 255;
+  --recess: 242 243 245;
+  --line: 226 228 233;
+  --fg: 22 24 29;
+  --muted: 92 98 112;
+  --faint: 139 145 160;
+  --brand: 224 68 42;
+  --brand-tint: 255 237 233;
+  --gold: 234 168 0;
+  --good: 21 128 61;
+  --warn: 180 83 9;
+  --warn-tint: 254 243 199;
+  --bad: 185 28 28;
+}
+
+.dark {
+  --bg: 11 13 18;
+  --surface: 26 29 36;
+  --recess: 18 21 27;
+  --line: 42 46 57;
+  --fg: 232 234 237;
+  --muted: 154 161 176;
+  --faint: 107 114 128;
+  --brand: 255 90 60;
+  --brand-tint: 46 22 17;
+  --gold: 245 179 1;
+  --good: 52 211 153;
+  --warn: 251 191 36;
+  --warn-tint: 48 34 8;
+  --bad: 248 113 113;
 }
 
 html,
 body {
-  background: #0b0d12;
-  color: #e8eaed;
+  background: rgb(var(--bg));
+  color: rgb(var(--fg));
   -webkit-font-smoothing: antialiased;
 }
 
 /* thin scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #33384a transparent;
+  scrollbar-color: rgb(var(--line)) transparent;
 }
 *::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #33384a;
+  background: rgb(var(--line));
   border-radius: 8px;
+}
+
+/* Visible keyboard focus everywhere, since we style away the default. */
+:focus-visible {
+  outline: 2px solid rgb(var(--brand));
+  outline-offset: 2px;
 }
 
 @keyframes fadeIn {
@@ -42,10 +88,17 @@ body {
   animation: fadeIn 0.25s ease-out both;
 }
 
-/* match highlight markers «» → styled span handled in JS */
+/* matched words inside review text */
 mark {
-  background: #f5b30133;
-  color: #ffd873;
+  background: rgb(var(--gold) / 0.22);
+  color: rgb(var(--fg));
   border-radius: 3px;
   padding: 0 2px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in {
+    animation: none !important;
+  }
 }

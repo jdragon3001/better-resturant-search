@@ -29,6 +29,7 @@ const SEARCH_MASK = [
   "places.priceLevel",
   "places.currentOpeningHours.openNow",
   "places.types",
+  "places.primaryType",
   "places.googleMapsUri",
 ].join(",");
 
@@ -42,6 +43,7 @@ const DETAILS_MASK = [
   "priceLevel",
   "currentOpeningHours.openNow",
   "types",
+  "primaryType",
   "nationalPhoneNumber",
   "websiteUri",
   "googleMapsUri",
@@ -64,6 +66,7 @@ export class GooglePlacesProvider implements PlacesProvider {
     const data = await this.post(endpoint, body, SEARCH_MASK);
     const places: any[] = data?.places ?? [];
     const restaurants = places
+      .filter(isActuallyARestaurant)
       .map((p) => this.mapPlace(p))
       .filter((r): r is Restaurant => r !== null);
 
@@ -228,11 +231,51 @@ function mapPriceLevel(level: unknown): PriceLevel {
   }
 }
 
+/**
+ * A hotel with a dining room still comes back from a restaurant search,
+ * and it outranks real restaurants because it carries the hotel's whole
+ * review count. Judge by what the place primarily *is*.
+ */
+const NOT_A_RESTAURANT = new Set([
+  "hotel",
+  "lodging",
+  "motel",
+  "resort_hotel",
+  "extended_stay_hotel",
+  "bed_and_breakfast",
+  "guest_house",
+  "hostel",
+  "inn",
+  "campground",
+  "rv_park",
+  "apartment_complex",
+  "shopping_mall",
+  "supermarket",
+  "grocery_store",
+  "convenience_store",
+  "gas_station",
+  "department_store",
+  "stadium",
+  "casino",
+  "amusement_park",
+  "airport",
+  "tourist_attraction",
+]);
+
+function isActuallyARestaurant(p: any): boolean {
+  const primary: string | undefined = p?.primaryType;
+  if (primary) return !NOT_A_RESTAURANT.has(primary);
+  // No primaryType — fall back to rejecting obvious lodging in `types`.
+  const types: string[] = p?.types ?? [];
+  return !types.some((t) => NOT_A_RESTAURANT.has(t));
+}
+
 /** Google place `types` → clean cuisine tags. */
 function mapCuisines(types: string[]): string[] {
   const out = new Set<string>();
   for (const t of types) {
     if (t === "restaurant" || t === "food" || t === "point_of_interest") continue;
+    if (t === "establishment" || NOT_A_RESTAURANT.has(t)) continue;
     // e.g. "italian_restaurant" → "italian", "meal_takeaway" → skip
     const cleaned = t.replace(/_restaurant$/, "").replace(/_/g, " ").trim();
     if (

@@ -1,6 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  LoaderCircle,
+  LocateFixed,
+  Search,
+  SlidersHorizontal,
+  TriangleAlert,
+  UtensilsCrossed,
+} from "lucide-react";
 import type { RankedRestaurant, SearchResponse } from "@/lib/types";
 import {
   DEFAULT_UI_FILTERS,
@@ -9,6 +17,9 @@ import {
 } from "@/components/FiltersPanel";
 import { ResultCard } from "@/components/ResultCard";
 import { PlaceModal } from "@/components/PlaceModal";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { InfoTip } from "@/components/InfoTip";
+import { fetchJson } from "@/lib/fetch-json";
 
 interface Origin {
   lat: number;
@@ -24,7 +35,7 @@ const SF_PRESETS: Origin[] = [
 ];
 
 const QUICK: { label: string; query: string }[] = [
-  { label: "Best near me", query: "" },
+  { label: "Anything good", query: "" },
   { label: "Tacos", query: "tacos" },
   { label: "Sushi", query: "sushi" },
   { label: "Ramen", query: "ramen" },
@@ -46,7 +57,6 @@ export default function Home() {
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  // load config once
   useEffect(() => {
     fetch("/api/config")
       .then((r) => r.json())
@@ -63,7 +73,7 @@ export default function Home() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/search", {
+      const json = await fetchJson<SearchResponse>("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -80,8 +90,6 @@ export default function Home() {
           weights: filters.weights,
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Search failed");
       setData(json);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Search failed");
@@ -91,7 +99,6 @@ export default function Home() {
     }
   }, [origin, query, filters]);
 
-  // Debounced auto-search on any change.
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -103,64 +110,82 @@ export default function Home() {
 
   const useMyLocation = () => {
     if (!("geolocation" in navigator)) {
-      setGeoStatus("Geolocation isn't available in this browser.");
+      setGeoStatus("This browser won't share your location.");
       return;
     }
-    setGeoStatus("Locating…");
+    setGeoStatus("Finding you…");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setOrigin({
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
-          label: "My location",
+          label: "Where you are",
         });
         setGeoStatus(
           config && !config.live
-            ? "Using your location — note: demo data is around San Francisco."
+            ? "Got it — but the demo data is all around San Francisco."
             : null,
         );
       },
-      () => setGeoStatus("Couldn't get your location — pick a spot below."),
+      () => setGeoStatus("Couldn't find you — pick a spot below instead."),
       { enableHighAccuracy: true, timeout: 8000 },
     );
   };
 
   const results = data?.results ?? [];
+  const activeFilterCount = useMemo(
+    () =>
+      (filters.priceLevels.length ? 1 : 0) +
+      (filters.minRating > 0 ? 1 : 0) +
+      (filters.minRatingCount > 0 ? 1 : 0) +
+      (filters.openNow ? 1 : 0) +
+      (filters.aspects.length ? 1 : 0),
+    [filters],
+  );
 
   return (
     <main className="min-h-screen">
       <Header live={config?.live ?? null} />
 
-      {/* search hero */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-5">
-        <div className="rounded-2xl bg-ink-soft border border-white/10 p-4 sm:p-5">
-          <div className="flex flex-col sm:flex-row gap-3">
+        <div className="rounded-2xl bg-surface border border-line p-4 sm:p-5">
+          <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="flex-1 relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30">
-                🔎
-              </span>
+              <Search
+                size={17}
+                strokeWidth={2}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-faint pointer-events-none"
+              />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Best food near me, or a dish / cuisine — tacos, ramen, carbonara…"
-                className="w-full rounded-xl bg-black/30 border border-white/10 focus:border-brand/60 outline-none pl-10 pr-3 py-3 text-sm placeholder:text-white/30"
+                aria-label="What do you feel like eating?"
+                placeholder="What do you feel like? A dish, a cuisine, or leave it blank…"
+                className="w-full rounded-xl bg-recess border border-line focus:border-brand outline-none pl-10 pr-3 py-3 text-sm text-fg placeholder:text-faint"
               />
             </div>
             <button
               onClick={useMyLocation}
-              className="rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 px-4 py-3 text-sm font-medium whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-recess hover:border-faint border border-line px-4 py-3 text-sm font-medium text-fg whitespace-nowrap transition-colors"
             >
-              📍 Use my location
+              <LocateFixed size={16} strokeWidth={2} />
+              Use my location
             </button>
             <button
               onClick={() => setFiltersOpen((v) => !v)}
-              className="lg:hidden rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 px-4 py-3 text-sm font-medium"
+              aria-expanded={filtersOpen}
+              className="lg:hidden inline-flex items-center justify-center gap-2 rounded-xl bg-recess hover:border-faint border border-line px-4 py-3 text-sm font-medium text-fg transition-colors"
             >
+              <SlidersHorizontal size={16} strokeWidth={2} />
               Filters
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-brand text-white text-[10px] font-bold px-1.5">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
           </div>
 
-          {/* quick chips */}
           <div className="mt-3 flex flex-wrap gap-2">
             {QUICK.map((q) => (
               <button
@@ -168,8 +193,8 @@ export default function Home() {
                 onClick={() => setQuery(q.query)}
                 className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors ${
                   query === q.query
-                    ? "bg-brand/15 border-brand/60 text-white"
-                    : "bg-white/5 border-white/10 text-white/60 hover:border-white/25"
+                    ? "bg-brand-tint border-brand text-fg"
+                    : "bg-recess border-line text-muted hover:border-faint"
                 }`}
               >
                 {q.label}
@@ -177,19 +202,18 @@ export default function Home() {
             ))}
           </div>
 
-          {/* location row */}
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-white/40">From:</span>
-            <span className="text-white/80 font-medium">{origin.label}</span>
-            <span className="text-white/20">·</span>
+            <span className="text-faint">Searching near</span>
+            <span className="text-fg font-semibold">{origin.label}</span>
+            <span className="text-line">|</span>
             {SF_PRESETS.map((p) => (
               <button
                 key={p.label}
                 onClick={() => setOrigin(p)}
-                className={`rounded-md px-2 py-1 border ${
+                className={`rounded-md px-2 py-1 border transition-colors ${
                   origin.label === p.label
-                    ? "border-brand/60 text-white bg-brand/10"
-                    : "border-white/10 text-white/50 hover:border-white/25"
+                    ? "border-brand text-fg bg-brand-tint"
+                    : "border-line text-muted hover:border-faint"
                 }`}
               >
                 {p.label}
@@ -197,49 +221,46 @@ export default function Home() {
             ))}
           </div>
           {geoStatus && (
-            <p className="mt-2 text-xs text-amber-300/80">{geoStatus}</p>
+            <p className="mt-2.5 flex items-center gap-1.5 text-xs text-warn">
+              <TriangleAlert size={13} strokeWidth={2} />
+              {geoStatus}
+            </p>
           )}
         </div>
       </section>
 
-      {/* body */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-[290px_1fr] gap-5">
-        {/* filters */}
         <aside
           className={`${
             filtersOpen ? "block" : "hidden"
-          } lg:block rounded-2xl bg-ink-soft border border-white/10 p-4 sm:p-5 h-max lg:sticky lg:top-4`}
+          } lg:block rounded-2xl bg-surface border border-line p-4 sm:p-5 h-max lg:sticky lg:top-4`}
         >
           <FiltersPanel value={filters} onChange={patchFilters} />
         </aside>
 
-        {/* results */}
         <div>
-          <ResultsHeader
-            loading={loading}
-            count={results.length}
-            source={data?.source ?? null}
-            query={query}
-          />
+          <ResultsHeader loading={loading} count={results.length} query={query} />
 
           {data?.notices?.map((n, i) => (
             <p
               key={i}
-              className="mb-3 text-xs text-white/50 bg-white/5 rounded-lg px-3 py-2"
+              className="mb-3 text-xs text-muted bg-surface border border-line rounded-lg px-3 py-2"
             >
               {n}
             </p>
           ))}
 
           {error && (
-            <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-sm text-red-300">
+            <div className="flex items-start gap-2 rounded-xl bg-warn-tint border border-warn/30 px-4 py-3 text-sm text-warn">
+              <TriangleAlert size={16} strokeWidth={2} className="shrink-0 mt-0.5" />
               {error}
             </div>
           )}
 
           {!error && results.length === 0 && !loading && (
-            <div className="rounded-xl bg-ink-soft border border-white/10 px-4 py-10 text-center text-white/50">
-              No matches. Widen the distance, price, or rating range.
+            <div className="rounded-xl bg-surface border border-line px-4 py-12 text-center text-muted text-sm">
+              Nothing matched. Try a bigger distance, or loosen the price and
+              rating filters.
             </div>
           )}
 
@@ -267,34 +288,32 @@ export default function Home() {
 
 function Header({ live }: { live: boolean | null }) {
   return (
-    <header className="border-b border-white/10 bg-ink-soft/50 backdrop-blur sticky top-0 z-20">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
+    <header className="border-b border-line bg-surface/80 backdrop-blur sticky top-0 z-20">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-brand grid place-items-center text-lg">
-            🍴
+          <div className="w-8 h-8 rounded-xl bg-brand grid place-items-center text-white">
+            <UtensilsCrossed size={17} strokeWidth={2.25} />
           </div>
           <div>
-            <h1 className="font-bold leading-tight">Fork</h1>
-            <p className="text-[11px] text-white/45 leading-tight">
-              honest restaurant search
+            <h1 className="font-bold leading-tight text-fg">Fork</h1>
+            <p className="text-[11px] text-faint leading-tight">
+              No ads. No sponsored results.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="hidden sm:inline text-xs text-white/40">
-            No ads. No sponsored results. Just the best places.
-          </span>
+        <div className="flex items-center gap-2.5">
           {live !== null && (
             <span
               className={`text-[10px] font-semibold uppercase tracking-wide rounded-full px-2.5 py-1 ${
                 live
-                  ? "bg-emerald-400/15 text-emerald-300"
-                  : "bg-sky-400/15 text-sky-300"
+                  ? "bg-good/15 text-good"
+                  : "bg-brand-tint text-brand"
               }`}
             >
-              {live ? "Live · Google" : "Demo data"}
+              {live ? "Live Google data" : "Demo data"}
             </span>
           )}
+          <ThemeToggle />
         </div>
       </div>
     </header>
@@ -304,47 +323,51 @@ function Header({ live }: { live: boolean | null }) {
 function ResultsHeader({
   loading,
   count,
-  source,
   query,
 }: {
   loading: boolean;
   count: number;
-  source: string | null;
   query: string;
 }) {
   return (
-    <div className="flex items-center justify-between mb-3">
-      <h2 className="text-sm text-white/60">
-        {loading ? (
-          <span className="inline-flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full border-2 border-white/20 border-t-brand animate-spin" />
-            Searching…
-          </span>
-        ) : (
-          <>
-            <span className="font-semibold text-white">{count}</span>{" "}
+    <div className="flex items-center gap-1.5 mb-3 text-sm text-muted">
+      {loading ? (
+        <span className="inline-flex items-center gap-2">
+          <LoaderCircle size={13} className="animate-spin text-brand" />
+          Searching…
+        </span>
+      ) : (
+        <>
+          <span>
+            <span className="font-bold text-fg">{count}</span>{" "}
+            {count === 1 ? "place" : "places"}
             {query ? (
               <>
-                places matching <span className="text-white">“{query}”</span>
+                {" "}
+                for <span className="text-fg font-medium">“{query}”</span>
               </>
             ) : (
-              "places, ranked honestly"
+              " nearby"
             )}
-          </>
-        )}
-      </h2>
+          </span>
+          <InfoTip align="left">
+            Ordered by whatever you picked under &ldquo;Order results
+            by&rdquo;. Nothing here is paid placement — no restaurant can buy a
+            higher spot.
+          </InfoTip>
+        </>
+      )}
     </div>
   );
 }
 
 function Footer() {
   return (
-    <footer className="max-w-6xl mx-auto px-4 sm:px-6 py-8 text-xs text-white/30">
+    <footer className="max-w-6xl mx-auto px-4 sm:px-6 py-8 text-xs text-faint leading-relaxed">
       <p>
-        Fork ranks every place by a transparent, tunable blend of true distance,
-        trust-adjusted rating, and popularity — never by who paid. Ratings use a
-        Bayesian average so a 5.0 from a handful of reviews can&apos;t leapfrog a
-        proven favorite.
+        Fork orders places by a mix of how close they are, how good their
+        reviews are, and how many people have been — never by who paid. A 5.0
+        from a handful of reviews can&apos;t leapfrog a proven favourite.
       </p>
     </footer>
   );

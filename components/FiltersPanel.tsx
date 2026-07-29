@@ -1,7 +1,17 @@
 "use client";
 
+import {
+  Award,
+  Coins,
+  Navigation,
+  Sparkles,
+  Star,
+  Wallet,
+} from "lucide-react";
 import type { Aspect, PriceLevel, RankWeights, SortMode } from "@/lib/types";
 import { MILES_TO_METERS, WEIGHT_PRESETS } from "@/lib/params";
+import { ASPECT_META } from "./Aspects";
+import { InfoTip } from "./InfoTip";
 
 export interface UiFilters {
   radiusMeters: number;
@@ -27,18 +37,33 @@ export const DEFAULT_UI_FILTERS: UiFilters = {
   weights: WEIGHT_PRESETS.balanced,
 };
 
-const ASPECT_OPTIONS: { id: Aspect; label: string; icon: string }[] = [
-  { id: "food", label: "Food", icon: "🍽️" },
-  { id: "service", label: "Service", icon: "🛎️" },
-  { id: "atmosphere", label: "Atmosphere", icon: "🕯️" },
-  { id: "value", label: "Value", icon: "💵" },
-];
+const ASPECT_ORDER: Aspect[] = ["food", "service", "atmosphere", "value"];
 
-const SORTS: { id: SortMode; label: string; hint: string }[] = [
-  { id: "best", label: "Best match", hint: "Your weighted blend" },
-  { id: "closest", label: "Closest", hint: "Pure distance" },
-  { id: "top_rated", label: "Top rated", hint: "Trust-adjusted" },
-  { id: "best_value", label: "Best value", hint: "Rating vs. price" },
+const SORTS: {
+  id: SortMode;
+  label: string;
+  hint: string;
+  icon: typeof Award;
+}[] = [
+  {
+    id: "best",
+    label: "Best overall",
+    hint: "Distance + rating + popularity",
+    icon: Sparkles,
+  },
+  { id: "closest", label: "Nearest", hint: "Shortest trip", icon: Navigation },
+  {
+    id: "top_rated",
+    label: "Highest rated",
+    hint: "Best reviews, any distance",
+    icon: Award,
+  },
+  {
+    id: "best_value",
+    label: "Best for the price",
+    hint: "Great food, cheaper",
+    icon: Coins,
+  },
 ];
 
 const RATINGS = [
@@ -53,15 +78,30 @@ const REVIEW_MINS = [
   { v: 0, label: "Any" },
   { v: 50, label: "50+" },
   { v: 200, label: "200+" },
-  { v: 1000, label: "1k+" },
+  { v: 1000, label: "1,000+" },
 ];
 
-const PRESETS: { id: keyof typeof WEIGHT_PRESETS; label: string }[] = [
-  { id: "balanced", label: "Balanced" },
-  { id: "nearest", label: "Nearest" },
-  { id: "quality", label: "Best food" },
-  { id: "hidden_gems", label: "Hidden gems" },
+const PRESETS: {
+  id: keyof typeof WEIGHT_PRESETS;
+  label: string;
+  hint: string;
+}[] = [
+  { id: "balanced", label: "A bit of everything", hint: "The default mix" },
+  { id: "nearest", label: "Keep it close", hint: "Distance counts most" },
+  { id: "quality", label: "Best food wins", hint: "Rating counts most" },
+  {
+    id: "hidden_gems",
+    label: "Hidden gems",
+    hint: "Great but not yet famous",
+  },
 ];
+
+const PRICE_LABELS: Record<number, string> = {
+  1: "Cheap",
+  2: "Mid",
+  3: "Pricey",
+  4: "Splurge",
+};
 
 export function FiltersPanel({
   value,
@@ -71,13 +111,14 @@ export function FiltersPanel({
   onChange: (patch: Partial<UiFilters>) => void;
 }) {
   const miles = value.radiusMeters / MILES_TO_METERS;
+  const presetApplies = value.sort === "best";
 
   const togglePrice = (p: PriceLevel) => {
     const has = value.priceLevels.includes(p);
     onChange({
-      priceLevels: has
+      priceLevels: (has
         ? value.priceLevels.filter((x) => x !== p)
-        : [...value.priceLevels, p].sort() as PriceLevel[],
+        : [...value.priceLevels, p].sort()) as PriceLevel[],
     });
   };
 
@@ -91,155 +132,206 @@ export function FiltersPanel({
   };
 
   return (
-    <div className="space-y-5 text-sm">
-      {/* Sort */}
-      <Section title="Sort by">
+    <div className="space-y-6 text-sm">
+      <Section
+        title="Order results by"
+        tip="Changes which restaurant lands at the top. It never hides anything — use the filters below for that."
+      >
         <div className="grid grid-cols-2 gap-2">
-          {SORTS.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => onChange({ sort: s.id })}
-              className={chip(value.sort === s.id)}
-            >
-              <span className="block font-medium">{s.label}</span>
-              <span className="block text-[10px] opacity-60">{s.hint}</span>
-            </button>
-          ))}
+          {SORTS.map((s) => {
+            const on = value.sort === s.id;
+            const Icon = s.icon;
+            return (
+              <button
+                key={s.id}
+                onClick={() => onChange({ sort: s.id })}
+                aria-pressed={on}
+                className={`rounded-xl px-3 py-2.5 text-left border transition-colors ${
+                  on
+                    ? "bg-brand-tint border-brand text-fg"
+                    : "bg-recess border-line text-muted hover:border-faint"
+                }`}
+              >
+                <span className="flex items-center gap-1.5 font-medium text-[13px]">
+                  <Icon size={13} strokeWidth={2} />
+                  {s.label}
+                </span>
+                <span className="block mt-0.5 text-[10px] text-faint leading-tight">
+                  {s.hint}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </Section>
 
-      {/* Rate on what you care about */}
       <Section
-        title="Rate on"
-        hint={value.aspects.length === 0 ? "Overall" : undefined}
+        title="Judge places by"
+        badge={value.aspects.length === 0 ? "Everything" : undefined}
+        tip="Pick what you actually care about. Choose Food only and a noisy room or slow service won't drag down a great kitchen."
       >
         <div className="grid grid-cols-2 gap-2">
-          {ASPECT_OPTIONS.map((a) => (
-            <button
-              key={a.id}
-              onClick={() => toggleAspect(a.id)}
-              className={`flex items-center gap-1.5 ${pill(value.aspects.includes(a.id))}`}
-            >
-              <span>{a.icon}</span>
-              {a.label}
-            </button>
-          ))}
+          {ASPECT_ORDER.map((id) => {
+            const { label, icon: Icon } = ASPECT_META[id];
+            const on = value.aspects.includes(id);
+            return (
+              <button
+                key={id}
+                onClick={() => toggleAspect(id)}
+                aria-pressed={on}
+                className={`flex items-center gap-1.5 ${pill(on)}`}
+              >
+                <Icon size={13} strokeWidth={1.75} />
+                {label}
+              </button>
+            );
+          })}
         </div>
-        <p className="mt-2 text-[11px] text-white/40">
+        <p className="mt-2 text-[11px] text-faint leading-relaxed">
           {value.aspects.length === 0
-            ? "Using each place's overall rating."
-            : `Quality = ${value.aspects.join(" + ")} only. Service & atmosphere won't drag down a great kitchen.`}
+            ? "Using each place's overall star rating."
+            : `Scoring on ${value.aspects
+                .map((a) => ASPECT_META[a].label.toLowerCase())
+                .join(" and ")} only.`}
         </p>
       </Section>
 
-      {/* Ranking preset — only meaningful for "Best match" */}
       <Section
-        title="Ranking priority"
-        hint={value.sort === "best" ? undefined : "Applies to Best match sort"}
+        title="What matters most"
+        badge={presetApplies ? undefined : "Best overall only"}
+        tip="Sets the recipe behind the Best overall order — how much weight distance, rating, and popularity each get."
+        dim={!presetApplies}
       >
-        <div className="flex flex-wrap gap-2">
-          {PRESETS.map((p) => (
-            <button
-              key={p.id}
-              onClick={() =>
-                onChange({ preset: p.id, weights: WEIGHT_PRESETS[p.id] })
-              }
-              className={pill(value.preset === p.id)}
-            >
-              {p.label}
-            </button>
-          ))}
+        <div className="grid grid-cols-2 gap-2">
+          {PRESETS.map((p) => {
+            const on = value.preset === p.id;
+            return (
+              <button
+                key={p.id}
+                onClick={() =>
+                  onChange({ preset: p.id, weights: WEIGHT_PRESETS[p.id] })
+                }
+                aria-pressed={on}
+                className={`rounded-lg px-2.5 py-2 text-left border text-[12px] transition-colors ${
+                  on
+                    ? "bg-brand-tint border-brand text-fg"
+                    : "bg-recess border-line text-muted hover:border-faint"
+                }`}
+              >
+                <span className="block font-medium leading-tight">
+                  {p.label}
+                </span>
+                <span className="block mt-0.5 text-[10px] text-faint leading-tight">
+                  {p.hint}
+                </span>
+              </button>
+            );
+          })}
         </div>
         <WeightBars weights={value.weights} />
       </Section>
 
-      {/* Distance */}
-      <Section title="Distance" hint={`${miles.toFixed(1)} mi`}>
+      <Section title="How far you'll go" badge={`${miles.toFixed(1)} miles`}>
         <input
           type="range"
           min={0.5}
           max={15}
           step={0.5}
           value={miles}
+          aria-label="Maximum distance in miles"
           onChange={(e) =>
             onChange({
-              radiusMeters: Math.round(Number(e.target.value) * MILES_TO_METERS),
+              radiusMeters: Math.round(
+                Number(e.target.value) * MILES_TO_METERS,
+              ),
             })
           }
           className="w-full accent-brand"
         />
-        <div className="flex justify-between text-[10px] text-white/35 mt-1">
-          <span>0.5 mi</span>
-          <span>15 mi</span>
+        <div className="flex justify-between text-[10px] text-faint mt-1">
+          <span>Half a mile</span>
+          <span>15 miles</span>
         </div>
       </Section>
 
-      {/* Price */}
-      <Section title="Price" hint={value.priceLevels.length ? undefined : "Any"}>
-        <div className="flex gap-2">
-          {([1, 2, 3, 4] as PriceLevel[]).map((p) => (
-            <button
-              key={p}
-              onClick={() => togglePrice(p)}
-              className={`flex-1 ${pill(value.priceLevels.includes(p))}`}
-            >
-              {"$".repeat(p)}
-            </button>
-          ))}
+      <Section
+        title="Price"
+        badge={value.priceLevels.length ? undefined : "Any"}
+        tip="Google's own price bracket for the restaurant. Pick more than one if you're flexible."
+      >
+        <div className="grid grid-cols-4 gap-2">
+          {([1, 2, 3, 4] as PriceLevel[]).map((p) => {
+            const on = value.priceLevels.includes(p);
+            return (
+              <button
+                key={p}
+                onClick={() => togglePrice(p)}
+                aria-pressed={on}
+                className={`${pill(on)} flex flex-col items-center gap-0.5 py-1.5`}
+              >
+                <span className="font-semibold">{"$".repeat(p)}</span>
+                <span className="text-[9px] text-faint">{PRICE_LABELS[p]}</span>
+              </button>
+            );
+          })}
         </div>
       </Section>
 
-      {/* Minimum rating */}
-      <Section title="Minimum rating">
+      <Section
+        title="Hide anything rated under"
+        tip="A straight cut-off on the star rating Google shows."
+      >
         <div className="flex flex-wrap gap-2">
           {RATINGS.map((r) => (
             <button
               key={r.v}
               onClick={() => onChange({ minRating: r.v })}
-              className={pill(value.minRating === r.v)}
+              aria-pressed={value.minRating === r.v}
+              className={`${pill(value.minRating === r.v)} inline-flex items-center gap-1`}
             >
+              {r.v > 0 && <Star size={11} strokeWidth={2} />}
               {r.label}
             </button>
           ))}
         </div>
       </Section>
 
-      {/* Minimum reviews — kills the "5.0 from 3 reviews" trap */}
       <Section
-        title="Minimum reviews"
-        hint="Filters out unproven ratings"
+        title="Hide places with fewer than"
+        tip="A 5.0 from three reviews proves nothing. Requiring more reviews leaves only places enough people have actually judged."
       >
         <div className="flex flex-wrap gap-2">
           {REVIEW_MINS.map((r) => (
             <button
               key={r.v}
               onClick={() => onChange({ minRatingCount: r.v })}
+              aria-pressed={value.minRatingCount === r.v}
               className={pill(value.minRatingCount === r.v)}
             >
-              {r.label}
+              {r.v === 0 ? "Any" : `${r.label} reviews`}
             </button>
           ))}
         </div>
       </Section>
 
-      {/* Open now */}
-      <label className="flex items-center justify-between cursor-pointer">
+      <label className="flex items-center justify-between gap-3 cursor-pointer pt-1">
         <span>
-          <span className="font-medium">Open now only</span>
-          <span className="block text-[11px] text-white/40">
+          <span className="font-medium text-fg">Open right now</span>
+          <span className="block text-[11px] text-faint">
             Don&apos;t send me to a closed door
           </span>
         </span>
         <button
           role="switch"
           aria-checked={value.openNow}
+          aria-label="Only show places open right now"
           onClick={() => onChange({ openNow: !value.openNow })}
-          className={`relative w-11 h-6 rounded-full transition-colors ${
-            value.openNow ? "bg-brand" : "bg-white/15"
+          className={`relative shrink-0 w-11 h-6 rounded-full transition-colors ${
+            value.openNow ? "bg-brand" : "bg-line"
           }`}
         >
           <span
-            className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${
+            className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
               value.openNow ? "translate-x-5" : ""
             }`}
           />
@@ -252,19 +344,26 @@ export function FiltersPanel({
 function WeightBars({ weights }: { weights: RankWeights }) {
   const total = weights.distance + weights.quality + weights.popularity || 1;
   const rows = [
-    { label: "Proximity", v: weights.distance / total, color: "bg-sky-400" },
-    { label: "Quality", v: weights.quality / total, color: "bg-emerald-400" },
-    { label: "Popularity", v: weights.popularity / total, color: "bg-violet-400" },
+    { label: "How close", v: weights.distance / total, color: "bg-sky-500" },
+    { label: "How good", v: weights.quality / total, color: "bg-emerald-500" },
+    {
+      label: "How well known",
+      v: weights.popularity / total,
+      color: "bg-violet-500",
+    },
   ];
   return (
     <div className="mt-3 space-y-1.5">
       {rows.map((r) => (
         <div key={r.label} className="flex items-center gap-2">
-          <span className="w-16 text-[10px] text-white/45">{r.label}</span>
-          <div className="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden">
-            <div className={`h-full ${r.color}`} style={{ width: `${r.v * 100}%` }} />
+          <span className="w-24 text-[10px] text-faint shrink-0">{r.label}</span>
+          <div className="flex-1 h-1.5 bg-line rounded-full overflow-hidden">
+            <div
+              className={`h-full ${r.color}`}
+              style={{ width: `${r.v * 100}%` }}
+            />
           </div>
-          <span className="w-8 text-right text-[10px] text-white/40">
+          <span className="w-8 text-right text-[10px] text-faint">
             {Math.round(r.v * 100)}%
           </span>
         </div>
@@ -275,38 +374,39 @@ function WeightBars({ weights }: { weights: RankWeights }) {
 
 function Section({
   title,
-  hint,
+  badge,
+  tip,
+  dim = false,
   children,
 }: {
   title: string;
-  hint?: string;
+  badge?: string;
+  tip?: string;
+  dim?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div>
-      <div className="flex items-center justify-between mb-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-white/50">
+    <div className={dim ? "opacity-55" : undefined}>
+      <div className="flex items-center gap-1.5 mb-2">
+        <h4 className="text-[11px] font-semibold uppercase tracking-wide text-muted">
           {title}
         </h4>
-        {hint && <span className="text-[11px] text-brand/80">{hint}</span>}
+        {tip && <InfoTip align="left">{tip}</InfoTip>}
+        {badge && (
+          <span className="ml-auto text-[10px] font-medium text-brand">
+            {badge}
+          </span>
+        )}
       </div>
       {children}
     </div>
   );
 }
 
-function chip(active: boolean): string {
-  return `rounded-xl px-3 py-2 text-left border transition-colors ${
-    active
-      ? "bg-brand/15 border-brand/60 text-white"
-      : "bg-white/5 border-white/10 text-white/70 hover:border-white/25"
-  }`;
-}
-
 function pill(active: boolean): string {
   return `rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors ${
     active
-      ? "bg-brand/15 border-brand/60 text-white"
-      : "bg-white/5 border-white/10 text-white/60 hover:border-white/25"
+      ? "bg-brand-tint border-brand text-fg"
+      : "bg-recess border-line text-muted hover:border-faint"
   }`;
 }

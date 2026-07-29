@@ -115,6 +115,43 @@ export function expandQuery(tokens: string[]): Map<string, number> {
   return weights;
 }
 
+/**
+ * Someone typing "edamam" is part-way through "edamame", so a query term
+ * also matches any longer word that starts with it. Guarded two ways:
+ * the term must be at least this long, so "a" doesn't match everything…
+ */
+const MIN_PREFIX_LEN = 3;
+/** …and a prefix hit scores below an exact one, so "roll" still beats "rolled". */
+const PREFIX_PENALTY = 0.6;
+
+/**
+ * Weight of one word of text against the expanded query — exact match
+ * first, then longest prefix. Returns null when nothing matches.
+ */
+export function termWeightFor(
+  token: string,
+  expanded: Map<string, number>,
+): { term: string; weight: number } | null {
+  const exact = expanded.get(token);
+  if (exact !== undefined) return { term: token, weight: exact };
+
+  let best: { term: string; weight: number } | null = null;
+  for (const [term, weight] of expanded) {
+    if (
+      term.length >= MIN_PREFIX_LEN &&
+      token.length > term.length &&
+      token.startsWith(term)
+    ) {
+      const scored = weight * PREFIX_PENALTY;
+      // Longer prefix = more specific, so prefer it on ties.
+      if (!best || scored > best.weight || term.length > best.term.length) {
+        best = { term, weight: scored };
+      }
+    }
+  }
+  return best;
+}
+
 export interface TextField {
   text: string;
   /** Multiplier for hits in this field (name > cuisine > review). */
@@ -146,11 +183,13 @@ export function matchFields(
     for (const tok of tokenize(field.text)) {
       counts.set(tok, (counts.get(tok) ?? 0) + 1);
     }
-    for (const [term, termWeight] of expanded) {
-      const c = counts.get(term);
-      if (c) {
-        score += termWeight * field.weight * Math.sqrt(c);
-        matched.add(term);
+    // Walk the text's words, not the query's, so a word can match a
+    // query term by prefix as well as exactly.
+    for (const [tok, c] of counts) {
+      const hit = termWeightFor(tok, expanded);
+      if (hit) {
+        score += hit.weight * field.weight * Math.sqrt(c);
+        matched.add(hit.term);
       }
     }
   }
@@ -172,7 +211,7 @@ export function highlightSnippet(
   let bestIdx = -1;
   for (let i = 0; i < words.length; i++) {
     const s = stem(words[i].toLowerCase().replace(/[^a-z0-9]/g, ""));
-    if (s && expanded.has(s)) {
+    if (s && termWeightFor(s, expanded)) {
       bestIdx = i;
       break;
     }
@@ -190,7 +229,7 @@ export function highlightSnippet(
   // Wrap matched words.
   return snippet.replace(/[A-Za-z0-9']+/g, (w) => {
     const s = stem(w.toLowerCase());
-    return expanded.has(s) ? `«${w}»` : w;
+    return termWeightFor(s, expanded) ? `«${w}»` : w;
   });
 }
 
@@ -202,7 +241,7 @@ export function highlightAll(
   if (!text) return text;
   return text.replace(/[A-Za-z0-9']+/g, (w) => {
     const s = stem(w.toLowerCase());
-    return expanded.has(s) ? `«${w}»` : w;
+    return termWeightFor(s, expanded) ? `«${w}»` : w;
   });
 }
 
@@ -212,7 +251,7 @@ export function textMatches(
   expanded: Map<string, number>,
 ): boolean {
   for (const tok of tokenize(text)) {
-    if (expanded.has(tok)) return true;
+    if (termWeightFor(tok, expanded)) return true;
   }
   return false;
 }
