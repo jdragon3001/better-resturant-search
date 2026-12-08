@@ -3,7 +3,7 @@
 //
 //  A reaction-timing puzzle (see `gate-dial.ts` for why that shape)
 //  stands in front of every route that costs money (Places API calls)
-//  or hammers Google (review scrapes).
+//  or otherwise hammers Google.
 //
 //  It is enforced SERVER-side. The browser stores a token, but the
 //  token is an HMAC the server issues and re-checks on every request,

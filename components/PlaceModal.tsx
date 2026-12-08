@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Clock,
   ExternalLink,
   Globe,
-  Loader2,
   MapPin,
   Phone,
   Search,
@@ -37,12 +36,6 @@ import {
   titleCase,
 } from "@/lib/format";
 
-type FullState =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "done"; reviews: Review[]; complete: boolean }
-  | { status: "error"; message: string };
-
 export function PlaceModal({
   initial,
   origin,
@@ -68,7 +61,6 @@ export function PlaceModal({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reviewQuery, setReviewQuery] = useState("");
-  const [full, setFull] = useState<FullState>({ status: "idle" });
   const [located, setLocated] = useState(locationKnown);
 
   useEffect(() => {
@@ -90,40 +82,6 @@ export function PlaceModal({
     };
   }, [initial.id]);
 
-  const loadAll = useCallback(
-    async (signal?: AbortSignal) => {
-      setFull({ status: "loading" });
-      try {
-        const d = await fetchJson<{ reviews?: Review[]; complete?: boolean }>(
-          `/api/reviews/${encodeURIComponent(initial.id)}`,
-          { signal },
-        );
-        if (signal?.aborted) return;
-        setFull({
-          status: "done",
-          reviews: d.reviews ?? [],
-          complete: !!d.complete,
-        });
-      } catch (e) {
-        if (signal?.aborted) return;
-        setFull({
-          status: "error",
-          message:
-            e instanceof Error ? e.message : "Could not load the full reviews.",
-        });
-      }
-    },
-    [initial.id],
-  );
-
-  // Fetching the whole history takes a second or two, so just do it —
-  // no reason to make someone click a button for it.
-  useEffect(() => {
-    const ac = new AbortController();
-    loadAll(ac.signal);
-    return () => ac.abort();
-  }, [loadAll]);
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -134,8 +92,7 @@ export function PlaceModal({
     };
   }, [onClose]);
 
-  const hasFull = full.status === "done" && full.reviews.length > 0;
-  const activeReviews = hasFull ? full.reviews : place.reviews;
+  const activeReviews = place.reviews;
 
   const expanded = useMemo(
     () => (reviewQuery.trim() ? expandQuery(tokenize(reviewQuery)) : null),
@@ -290,9 +247,6 @@ export function PlaceModal({
             source={source}
             loading={loading}
             error={error}
-            full={full}
-            hasFull={hasFull}
-            onLoadAll={loadAll}
             reviewQuery={reviewQuery}
             setReviewQuery={setReviewQuery}
             filteredReviews={filteredReviews}
@@ -317,9 +271,6 @@ function ReviewSection({
   source,
   loading,
   error,
-  full,
-  hasFull,
-  onLoadAll,
   reviewQuery,
   setReviewQuery,
   filteredReviews,
@@ -330,17 +281,12 @@ function ReviewSection({
   source: "google" | "demo";
   loading: boolean;
   error: string | null;
-  full: FullState;
-  hasFull: boolean;
-  onLoadAll: () => void;
   reviewQuery: string;
   setReviewQuery: (v: string) => void;
   filteredReviews: Review[];
   activeReviews: Review[];
   expanded: Map<string, number> | null;
 }) {
-  const fetchingFull = full.status === "loading";
-
   return (
     <div>
       <div className="flex items-center justify-between gap-3 mb-2">
@@ -368,41 +314,6 @@ function ReviewSection({
         />
       </div>
 
-      {fetchingFull && source === "google" && (
-        <p className="mt-2.5 flex items-center gap-2 text-[11px] text-muted">
-          <Loader2 size={13} className="animate-spin shrink-0" />
-          Fetching all {formatCount(place.ratingCount)} reviews from Google
-          Maps…
-        </p>
-      )}
-
-      {full.status === "error" && source === "google" && (
-        <div className="mt-2.5 rounded-xl border border-line bg-recess px-3.5 py-3 text-xs text-muted space-y-2">
-          <p className="flex gap-2 text-warn">
-            <TriangleAlert size={14} strokeWidth={2} className="shrink-0 mt-px" />
-            <span>{full.message}</span>
-          </p>
-          <p className="leading-relaxed">
-            Showing the {activeReviews.length} reviews Google&apos;s official
-            API allows instead.
-          </p>
-          <button
-            onClick={onLoadAll}
-            className="text-brand font-medium hover:underline"
-          >
-            Try again
-          </button>
-        </div>
-      )}
-
-      {hasFull && full.status === "done" && (
-        <p className="mt-2 text-[11px] text-good">
-          {full.complete
-            ? `Showing all ${activeReviews.length} reviews, newest first.`
-            : `Showing the ${activeReviews.length} most recent reviews of ${formatCount(place.ratingCount)}.`}
-        </p>
-      )}
-
       <div className="mt-3 space-y-2.5">
         {error && <p className="text-sm text-bad">{error}</p>}
         {!error && filteredReviews.length === 0 && !loading && (
@@ -415,12 +326,6 @@ function ReviewSection({
         {filteredReviews.map((rv, i) => (
           <ReviewRow key={`${rv.author}-${i}`} review={rv} expanded={expanded} />
         ))}
-        {fetchingFull && (
-          <p className="flex items-center justify-center gap-2 py-4 text-xs text-muted">
-            <Loader2 size={14} className="animate-spin shrink-0" />
-            Loading more reviews…
-          </p>
-        )}
       </div>
     </div>
   );

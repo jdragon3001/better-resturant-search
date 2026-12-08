@@ -42,7 +42,7 @@ immediately. A **"Demo data"** badge in the header tells you which mode you're i
 Run the tests:
 
 ```bash
-npm test             # 47 unit tests across ranking, text search, params, orchestration
+npm test             # unit tests across ranking, text search, params, orchestration
 ```
 
 Production build:
@@ -192,3 +192,11 @@ otherwise it deploys in demo mode.
 - Two `npm audit` advisories remain (a self-hosted Next.js Image-Optimizer DoS path
   this app doesn't use); they require a major Next.js upgrade and are intentionally
   deferred.
+
+---
+
+## License and disclaimer
+
+MIT, see [`LICENSE`](LICENSE). This is a personal prototype. It is not affiliated with
+or endorsed by Google. Live mode uses only the official Google Places API (New), under
+your own API key and Google's terms; this repo contains no scraping of Google Maps.

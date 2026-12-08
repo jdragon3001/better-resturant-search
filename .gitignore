@@ -17,7 +17,7 @@
 .DS_Store
 *.pem
 
-# scraped review cache + the signed-in Chrome profile (contains session cookies)
+# local caches
 /.cache/
 
 # debug
@@ -35,3 +35,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+.claude/
+.codegraph/
+__pycache__/
+type-check-after-edits.md

@@ -6,7 +6,6 @@ import {
   tokenize,
   termWeightFor,
 } from "../lib/text";
-import { cleanReviewText } from "../lib/reviews/scrape";
 
 const q = (s: string) => expandQuery(tokenize(s));
 
@@ -45,29 +44,5 @@ describe("partial (prefix) review search", () => {
 
   it("credits the query term that matched, not the text's word", () => {
     expect(termWeightFor("edamame", q("edamam"))?.term).toBe("edamam");
-  });
-});
-
-describe("cleanReviewText", () => {
-  it("turns Google's literal <br> tags into real line breaks", () => {
-    expect(cleanReviewText("Fish was old,<br>rice was bland")).toBe(
-      "Fish was old,\nrice was bland",
-    );
-    expect(cleanReviewText("a<br><br>b")).toBe("a\n\nb");
-    expect(cleanReviewText("a<BR />b")).toBe("a\nb");
-  });
-
-  it("strips any other stray markup", () => {
-    expect(cleanReviewText("<b>Great</b> place")).toBe("Great place");
-  });
-
-  it("decodes the entities Google escapes", () => {
-    expect(cleanReviewText("fish &amp; chips")).toBe("fish & chips");
-    expect(cleanReviewText("it&#39;s good")).toBe("it's good");
-  });
-
-  it("leaves ordinary text alone", () => {
-    expect(cleanReviewText("Best sushi in town.")).toBe("Best sushi in town.");
-    expect(cleanReviewText("")).toBe("");
   });
 });
